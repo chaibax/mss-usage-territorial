@@ -3,7 +3,8 @@
 Site statique, sans backend, en un seul dossier. Trois écrans navigables par adresse partageable :
 `#/` (France), `#/region/ARA` (région), `#/dept/74` (département). La profession et le mode d'exercice
 se transmettent dans l'adresse : `#/dept/74?p=Infirmier&m=liberal`, l'indicateur de référence avec `i=usage`
-(équipés actifs) ; sans paramètre, une adresse ouvre sur les médecins, tous modes, taux de pénétration sur inscrits.
+(équipés actifs), le signal d'activité avec `s=connexion` ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
+signal émetteurs, taux de pénétration sur inscrits.
 
 ## Contenu du dossier
 
@@ -50,6 +51,13 @@ dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (l
   part de marché de la messagerie. Le bouton « Équipés actifs » bascule sur l'usage des équipés (émetteurs rapportés aux
   détenteurs d'une boîte). Quand la pénétration n'est pas disponible (mode libéraux ou salariés, profession sans
   dénominateur territorialisé), la page bascule d'elle-même sur l'usage des équipés et le dit.
+
+* Signal d'activité : « Émetteurs » (par défaut) compte comme actif celui qui a émis au moins un message ; « Connexion »
+  compte comme active la boîte qui a émis ou dont la dernière connexion est postérieure au 1er février 2026, relèves
+  automatiques comprises (`bal_actives_plafond`). La connexion n'étant connue qu'à la boîte, ce signal met en avant la part
+  des boîtes personnelles actives (chiffre principal, carte, histogramme des régions, tuile principale des fiches) et
+  désactive le choix pénétration ou équipés actifs. Il reste disponible par mode d'exercice et pour toutes les professions.
+  Le diagnostic « où porter les efforts » et la matrice restent calculés sur les émetteurs.
 
 * Masquage sous dix individus (praticiens détenteurs ou boîtes) : la cellule affiche « < 10 » et aucun taux n'est calculé.
 * Les agrégats région et France additionnent les effectifs avant de diviser.

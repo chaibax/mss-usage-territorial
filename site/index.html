@@ -80,6 +80,7 @@ p{margin:0}
 .seg button+button{border-left:1px solid var(--hair-2)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
 .seg button:focus-visible{outline-offset:-2px}
+.seg button:disabled{cursor:not-allowed;opacity:.5}
 
 /* ---------- layout ---------- */
 main{max-width:1180px;margin:0 auto;padding-block:22px 28px;padding-inline:16px}
@@ -255,6 +256,13 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
       <label class="ctrl" for="sel-prof">Profession
         <select id="sel-prof" aria-label="Profession"></select>
       </label>
+      <div class="ctrl" role="group" aria-label="Signal d'activité">
+        <span>Activité</span>
+        <div class="seg" id="seg-signal">
+          <button type="button" data-signal="emission" aria-pressed="true" title="Actif = a émis au moins un message sur la fenêtre du 1er février au 31 mars 2026">Émetteurs</button>
+          <button type="button" data-signal="connexion" aria-pressed="false" title="Boîte active = a émis ou s’est connectée après le 1er février 2026, relèves automatiques comprises (connue à la boîte seulement)">Connexion</button>
+        </div>
+      </div>
       <div class="ctrl" role="group" aria-label="Indicateur affiché">
         <span>Indicateur</span>
         <div class="seg" id="seg-metric">
@@ -336,9 +344,9 @@ const ratio = (a, b) => (b > 0 ? a / b : null);
 /* ------------------------------------------------------------------ */
 /* État                                                                */
 /* ------------------------------------------------------------------ */
-const state = { prof: 'Médecin', mode: 'tous', metric: 'penetration', route: { kind: 'home' } };
-const METRIC_LABEL = { penetration: 'Taux de pénétration sur inscrits', usage: 'Usage des équipés' };
-const METRIC_SHORT = { penetration: 'pénétration sur inscrits', usage: 'usage des équipés' };
+const state = { prof: 'Médecin', mode: 'tous', metric: 'penetration', signal: 'emission', route: { kind: 'home' } };
+const METRIC_LABEL = { penetration: 'Taux de pénétration sur inscrits', usage: 'Usage des équipés', connexion: 'Boîtes actives (émission ou connexion)' };
+const METRIC_SHORT = { penetration: 'pénétration sur inscrits', usage: 'usage des équipés', connexion: 'part des boîtes actives (émission ou connexion)' };
 let DATA = null, GEO = null, NAT_COMPLET = null;
 const byCode = new Map();
 const byRegion = new Map();
@@ -467,6 +475,7 @@ function parseHash() {
   state.prof = (q.get('p') && DATA.national_complet[q.get('p')]) ? q.get('p') : 'Médecin';
   state.mode = (q.get('m') && MODES.includes(q.get('m'))) ? q.get('m') : 'tous';
   state.metric = q.get('i') === 'usage' ? 'usage' : 'penetration';
+  state.signal = q.get('s') === 'connexion' ? 'connexion' : 'emission';
   const parts = path.split('/').filter(Boolean);
   if (parts[0] === 'dept' && parts[1] && byCode.has(parts[1])) return { kind: 'dept', code: parts[1] };
   if (parts[0] === 'region' && parts[1] && DATA.regions[parts[1]]) return { kind: 'region', code: parts[1] };
@@ -480,6 +489,7 @@ function hrefFor(route) {
   if (state.prof !== 'Médecin') q.set('p', state.prof);
   if (state.mode !== 'tous') q.set('m', state.mode);
   if (state.metric !== 'penetration') q.set('i', state.metric);
+  if (state.signal !== 'emission') q.set('s', state.signal);
   const s = q.toString();
   return p + (s ? '?' + s : '');
 }
@@ -514,30 +524,44 @@ function initControls() {
   sel.addEventListener('change', () => { state.prof = sel.value; go(state.route); });
   document.querySelectorAll('#seg-mode button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; go(state.route); }));
   document.querySelectorAll('#seg-metric button').forEach(b => b.addEventListener('click', () => { state.metric = b.dataset.metric; go(state.route); }));
+  document.querySelectorAll('#seg-signal button').forEach(b => b.addEventListener('click', () => { state.signal = b.dataset.signal; go(state.route); }));
 }
 function syncControls() {
   document.getElementById('sel-prof').value = state.prof;
   document.querySelectorAll('#seg-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
-  document.querySelectorAll('#seg-metric button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.metric === state.metric)));
+  document.querySelectorAll('#seg-signal button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.signal === state.signal)));
+  /* La connexion n'est connue qu'à la boîte : le choix pénétration / équipés actifs ne s'applique pas à ce signal */
+  document.querySelectorAll('#seg-metric button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.metric === state.metric)); b.disabled = state.signal === 'connexion'; });
 }
 
 /* Indicateur effectivement affiché sur les cartes, histogrammes et tuiles :
-   la pénétration sur inscrits n'existe qu'en mode « tous » et pour les professions dont le dénominateur est territorialisé. */
+   avec le signal connexion, part des boîtes actives (plafond) ; sinon, la pénétration sur inscrits n'existe qu'en mode « tous »
+   et pour les professions dont le dénominateur est territorialisé. */
 function effectiveMetric() {
+  if (state.signal === 'connexion') return 'connexion';
   if (state.metric !== 'penetration') return 'usage';
   if (state.mode !== 'tous') return 'usage';
   if (!denomOK(state.prof)) return 'usage';
   return 'penetration';
 }
+function signalNote() {
+  if (state.signal !== 'connexion') return '';
+  return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Signal connexion : une boîte personnelle est comptée active si elle a émis ou si sa dernière connexion est postérieure au 1er février 2026, relèves automatiques comprises. La connexion n’est connue qu’à la boîte, pas au praticien : la pénétration sur inscrits et l’usage des équipés ne se calculent pas sur ce signal, l’indicateur mis en avant est la part des boîtes actives. Les boîtes en information indisponible comptent comme inactives, ce qui sous-estime ce taux là où la mesure est dégradée.</span></div>';
+}
 function fallbackNote() {
+  if (state.signal === 'connexion') return '';
   if (state.metric !== 'penetration' || effectiveMetric() === 'penetration') return '';
   let why;
   if (state.mode !== 'tous') why = 'le dénominateur livré n’est pas ventilé par mode d’exercice (anomalie 2)';
   else why = 'seuls ' + fmtPct(denomCoverage(state.prof), 0) + ' des inscrits de cette profession portent un département d’inscription';
   return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Le taux de pénétration sur inscrits n’est pas disponible ici : ' + why + '. L’indicateur affiché est l’usage des équipés.</span></div>';
 }
-function metricValue(i) { return effectiveMetric() === 'penetration' ? i.penetration : i.usage; }
-function metricNum(i) { return effectiveMetric() === 'penetration' ? fmtInt(i.t.praticiens_emetteurs) + ' sur ' + fmtInt(i.ins) + ' inscrits' : fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ' détenteurs'; }
+function metricValue(i) { const m = effectiveMetric(); return m === 'connexion' ? i.plafond : m === 'penetration' ? i.penetration : i.usage; }
+function metricNum(i) {
+  const m = effectiveMetric();
+  if (m === 'connexion') return fmtInt(i.n.bal_actives_plafond) + ' sur ' + fmtInt(i.n.total_bal_per) + ' boîtes';
+  return m === 'penetration' ? fmtInt(i.t.praticiens_emetteurs) + ' sur ' + fmtInt(i.ins) + ' inscrits' : fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ' détenteurs';
+}
 
 /* ------------------------------------------------------------------ */
 /* Rendu                                                               */
@@ -595,10 +619,19 @@ function renderHome(app) {
   crumb('France');
   const nat = DATA.national_complet;
   const i = ind(NAT_COMPLET, state.prof, state.mode);
-  const heroPen = state.metric === 'penetration' && state.mode === 'tous' && i.penetration != null;
-  const hero = heroPen
+  const sigCx = state.signal === 'connexion';
+  const heroPen = !sigCx && state.metric === 'penetration' && state.mode === 'tous' && i.penetration != null;
+  const penDispo = state.mode === 'tous' && i.penetration != null;
+  const hero = sigCx
+    ? '<div><div class="hero-num tab">' + fmtPct(i.plafond) + '</div><div class="hero-lab"><b>Boîtes actives, signal connexion</b> : part des boîtes personnelles des ' + esc(subjectLabel()) + ' qui ont émis ou dont la dernière connexion est postérieure au 1er février 2026 (' + fmtInt(i.n.bal_actives_plafond) + ' sur ' + fmtInt(i.n.total_bal_per) + ').</div></div>'
+    : heroPen
     ? '<div><div class="hero-num tab">' + fmtPct(i.penetration) + '</div><div class="hero-lab"><b>Taux de pénétration sur inscrits</b>, la part de marché de la messagerie sécurisée de santé : part des ' + esc(subjectLabel()) + ' inscrits au RPPS qui ont émis au moins un message en 59 jours (' + fmtInt(i.t.praticiens_emetteurs) + ' sur ' + fmtInt(i.ins) + ').</div></div>'
     : '<div><div class="hero-num tab">' + fmtPct(i.usage) + '</div><div class="hero-lab"><b>Usage des équipés</b> : part des ' + esc(subjectLabel()) + ' équipés d’une boîte personnelle qui ont émis au moins un message en 59 jours (' + fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ').' + (state.metric === 'penetration' ? ' Le taux de pénétration n’est pas disponible pour cette sélection.' : '') + '</div></div>';
+  const kpisConnexion = () =>
+    kpi(fmtPct(i.plancher), 'des boîtes ont émis (' + fmtInt(i.n.bal_actives_plancher) + '), signal émetteurs') +
+    (penDispo ? kpi(fmtPct(i.penetration), 'taux de pénétration sur inscrits, signal émetteurs (' + fmtInt(i.ins) + ' inscrits au RPPS)') : kpi(fmtPct(i.usage), 'usage des équipés, signal émetteurs : ' + fmtInt(i.n.praticiens_emetteurs) + ' émetteurs sur ' + fmtInt(i.n.praticiens_detenteurs) + ' détenteurs')) +
+    kpi(fmtInt(i.n.praticiens_detenteurs), 'praticiens détenteurs d’une boîte') +
+    kpi(fmtInt(i.n.total_bal_per), 'boîtes personnelles (parc)');
   const kpisHead = heroPen
     ? kpi(fmtPct(i.usage), 'usage des équipés : ' + fmtInt(i.n.praticiens_emetteurs) + ' émetteurs sur ' + fmtInt(i.n.praticiens_detenteurs) + ' détenteurs d’une boîte')
     : (state.mode === 'tous' && i.penetration != null ? kpi(fmtPct(i.penetration), 'taux de pénétration sur inscrits (' + fmtInt(i.ins) + ' inscrits au RPPS)') : kpi(fmtInt(i.n.praticiens_detenteurs), 'praticiens détenteurs d’une boîte'));
@@ -607,12 +640,14 @@ function renderHome(app) {
     '<section class="panel" aria-labelledby="h-nat"><div class="panel-h"><div><p class="eyebrow">France entière, parc complet</p><h1 id="h-nat">Usage réel de la messagerie sécurisée de santé, ' + esc(subjectLabel()) + '</h1></div><p class="sub">Fenêtre du 1er février au 31 mars 2026</p></div>' +
     '<div class="hero">' + hero +
     '<div class="kpis">' +
+    (sigCx ? kpisConnexion() :
     kpisHead +
     kpi(fmtInt(i.n.praticiens_emetteurs), 'praticiens émetteurs') +
     kpi(fmtInt(i.n.total_bal_per), 'boîtes personnelles (parc)') +
-    kpi(fmtRange(i.plancher, i.plafond), 'boîtes actives, du plancher (émission) au plafond (émission ou connexion)') +
+    kpi(fmtRange(i.plancher, i.plafond), 'boîtes actives, du plancher (émission) au plafond (émission ou connexion)')) +
     '</div></div>' +
-    '<p class="lede small muted" style="margin-top:14px">Le taux de pénétration sur inscrits est l’indicateur de référence : il rapporte les émetteurs à l’ensemble des inscrits au RPPS (répertoire partagé des professionnels de santé), équipés ou non, et mesure la part de marché réelle de la messagerie. L’usage des équipés le complète : parmi ceux qui ont une boîte, combien s’en servent ; il ne dépend ni du dénominateur ni du rattachement territorial.</p>' +
+    (sigCx ? '<p class="lede small muted" style="margin-top:14px">Le signal connexion compte une boîte comme active dès qu’elle a émis ou qu’elle a été consultée depuis le 1er février, relèves automatiques par un logiciel comprises : c’est la borne haute de l’activité. Il n’existe qu’à la boîte, pas au praticien : la pénétration sur inscrits et l’usage des équipés ne se calculent pas sur ce signal, d’où le sélecteur d’indicateur inactif. Les boîtes en information indisponible comptent comme inactives, ce qui sous-estime ce taux là où la mesure est dégradée. Pour une lecture par praticien, revenir au signal émetteurs, qui porte le taux de pénétration sur inscrits, indicateur de référence.</p>' :
+    '<p class="lede small muted" style="margin-top:14px">Le taux de pénétration sur inscrits est l’indicateur de référence : il rapporte les émetteurs à l’ensemble des inscrits au RPPS (répertoire partagé des professionnels de santé), équipés ou non, et mesure la part de marché réelle de la messagerie. L’usage des équipés le complète : parmi ceux qui ont une boîte, combien s’en servent ; il ne dépend ni du dénominateur ni du rattachement territorial.</p>') +
     '</section>' +
     nonTerrHTML() +
     fallbackNote() +
@@ -697,6 +732,7 @@ function drawMap(container, legendEl) {
     const d = byCode.get(code); if (!d) return '<b>' + esc(code) + '</b>Département absent des données';
     const i = byC.get(code); const it = ind(d, prof, 'tous');
     return '<b>' + esc(d.nom) + ' (' + esc(d.code) + ')</b>' +
+      (state.signal === 'connexion' ? row('Boîtes actives, connexion' + (mode !== 'tous' ? ', ' + MODE_LABEL[mode] : ''), i.masked ? '< ' + SEUIL : fmtPct(i.plafond) + ' (' + fmtInt(i.n.bal_actives_plafond) + ' sur ' + fmtInt(i.n.total_bal_per) + ')') : '') +
       row('Pénétration sur inscrits', it.penetration == null ? 'n. d.' : fmtPct(it.penetration) + ' (' + fmtInt(it.t.praticiens_emetteurs) + ' sur ' + fmtInt(it.ins) + ')') +
       row('Usage des équipés' + (mode !== 'tous' ? ', ' + MODE_LABEL[mode] : ''), i.masked ? '< ' + SEUIL : fmtPct(i.usage) + ' (' + fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ')') +
       row('Équipement', it.equipement == null ? 'n. d.' : fmtPct(it.equipement)) +
@@ -750,7 +786,9 @@ function drawRegionBars(container) {
     const w = Math.max(0, x(r.v) - x(0));
     a.append('path').attr('class', 'bar').attr('fill', 'var(--seq-4)').attr('d', roundedRight(x(0), y, w, barH, 4));
     a.append('text').attr('class', 'val').attr('x', x(r.v) + 6).attr('y', y + barH - 3).text(fmtPct(r.v) + ' ');
-    a.on('mousemove', ev => showTip(ev, '<b>' + esc(r.nom) + '</b>' + row(METRIC_LABEL[effectiveMetric()], fmtPct(r.v) + ' (' + metricNum(r.i) + ')') + (effectiveMetric() === 'penetration' ? row('Usage des équipés', fmtPct(r.i.usage)) : (r.i.penetration != null ? row('Pénétration sur inscrits', fmtPct(r.i.penetration)) : '')) + row('Boîtes actives', fmtRange(r.i.plancher, r.i.plafond))))
+    const em = effectiveMetric();
+    const extra = (em !== 'penetration' && r.i.penetration != null ? row('Pénétration sur inscrits', fmtPct(r.i.penetration)) : '') + (em !== 'usage' ? row('Usage des équipés', fmtPct(r.i.usage)) : '');
+    a.on('mousemove', ev => showTip(ev, '<b>' + esc(r.nom) + '</b>' + row(METRIC_LABEL[em], fmtPct(r.v) + ' (' + metricNum(r.i) + ')') + extra + row('Boîtes actives', fmtRange(r.i.plancher, r.i.plafond))))
       .on('mouseleave', hideTip);
   });
   if (frv != null) {
@@ -778,7 +816,7 @@ function tile(opts) {
     }
     return '<div><span class="who">' + esc(c.who) + ' ' + c.text + '</span>' + d + '</div>';
   }).join('');
-  return '<div class="tile' + (opts.main ? ' main' : '') + '"><div class="t"><span>' + opts.title + '</span>' + (opts.main ? '<span class="tag">indicateur de référence</span>' : '') + '</div>' +
+  return '<div class="tile' + (opts.main ? ' main' : '') + '"><div class="t"><span>' + opts.title + '</span>' + (opts.main ? '<span class="tag">' + (opts.tag || 'indicateur de référence') + '</span>' : '') + '</div>' +
     '<div class="v tab">' + opts.text + '</div>' + (opts.n ? '<div class="n">' + opts.n + '</div>' : '') +
     (cmp ? '<div class="cmp">' + cmp + '</div>' : '') + '</div>';
 }
@@ -790,20 +828,27 @@ function tilesFor(bloc, cmpBlocs) {
   const ndNote = i.denomKO ? 'non calculable : seuls ' + fmtPct(denomCoverage(state.prof), 0) + ' des inscrits de cette profession portent un département d’inscription' : 'effectif insuffisant';
   const html = [];
   const penMain = effectiveMetric() === 'penetration';
+  const cxMain = effectiveMetric() === 'connexion';
   const tPen = () => tile({
     main: penMain, title: 'Taux de pénétration sur inscrits',
     value: i.penetration, text: i.penetration == null ? 'n. d.' : fmtPct(i.penetration),
     n: i.penetration == null ? ndNote : fmtInt(i.t.praticiens_emetteurs) + ' émetteurs sur ' + fmtInt(i.ins) + ' inscrits au RPPS' + modeNote,
     cmp: cmps.map(c => ({ who: c.who, value: c.i.penetration, text: fmtPct(c.i.penetration) }))
   });
+  if (cxMain) html.push(tile({
+    main: true, tag: 'signal connexion', title: 'Boîtes actives, émission ou connexion',
+    value: i.plafond, text: masked ? '< ' + SEUIL : fmtPct(i.plafond),
+    n: masked ? 'effectif inférieur à ' + SEUIL : fmtInt(i.n.bal_actives_plafond) + ' boîtes actives sur ' + fmtInt(i.n.total_bal_per) + ', dont ' + fmtInt(i.n.bal_actives_plancher) + ' ont émis (' + fmtPct(i.plancher, 0) + ')',
+    cmp: cmps.map(c => ({ who: c.who, value: c.i.plafond, text: fmtPct(c.i.plafond) }))
+  }));
   if (penMain) html.push(tPen());
   html.push(tile({
-    main: !penMain, title: 'Usage des équipés',
+    main: !penMain && !cxMain, title: 'Usage des équipés',
     value: i.usage, text: masked ? '< ' + SEUIL : fmtPct(i.usage),
     n: masked ? 'effectif inférieur à ' + SEUIL : fmtInt(i.n.praticiens_emetteurs) + ' émetteurs sur ' + fmtInt(i.n.praticiens_detenteurs) + ' détenteurs',
     cmp: cmps.map(c => ({ who: c.who, value: c.i.usage, text: fmtPct(c.i.usage) }))
   }));
-  html.push(tile({
+  if (!cxMain) html.push(tile({
     title: 'Boîtes actives (fourchette)',
     value: i.plancher, text: masked ? '< ' + SEUIL : fmtRange(i.plancher, i.plafond),
     n: masked ? '' : fmtInt(i.n.bal_actives_plancher) + ' ont émis, ' + fmtInt(i.n.bal_actives_plafond) + ' ont émis ou se sont connectées, sur ' + fmtInt(i.n.total_bal_per) + ' boîtes',
@@ -832,6 +877,7 @@ function renderRegion(app, code) {
     '<section class="panel"><p class="eyebrow">Région</p><h1>' + esc(r.nom) + '</h1><p class="lede" style="margin-top:6px">' + esc(subjectLabel().charAt(0).toUpperCase() + subjectLabel().slice(1)) + ', ' + depts.length + ' départements, comparés à la France sur le même périmètre (parc territorialisé).</p>' +
     '<div class="diag" style="margin-top:12px"><p class="lead">Lecture proposée pour la région, ' + esc(PROF_PLURAL[state.prof]) + ' tous modes : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
     tilesFor(r, [{ who: 'France', bloc: franceTerr }]) +
+    signalNote() +
     '<div class="grid2">' +
     annuaireHTML(r, q, 'de la région') +
     '<section class="panel"><div class="panel-h"><h2>Départements de la région</h2></div><div class="deplist">' + depts.map(d => '<a href="' + hrefFor({ kind: 'dept', code: d.code }) + '">' + esc(d.nom) + ' (' + d.code + ')</a>').join('') + '</div></section>' +
@@ -870,6 +916,7 @@ function renderDept(app, d) {
     '<section class="panel"><div class="panel-h"><div><p class="eyebrow">Département · <a href="' + hrefFor({ kind: 'region', code: d.region }) + '">' + esc(reg.nom) + '</a></p><h1>' + esc(d.nom) + ' <span class="muted" style="font-weight:400">' + d.code + '</span></h1></div><p class="sub">' + esc(subjectLabel()) + ', fenêtre du 1er février au 31 mars 2026</p></div>' +
     '<div class="diag"><p class="lead">Lecture proposée, ' + esc(PROF_PLURAL[state.prof]) + ' tous modes : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
     tilesFor(d, [{ who: 'Région', bloc: reg }, { who: 'France', bloc: franceTerr }]) +
+    signalNote() +
     '<div class="grid2">' +
     '<section class="panel"><div class="panel-h"><h2>Où porter les efforts</h2><p class="sub">' + esc(PROF_PLURAL[state.prof]) + ' tous modes ; seuils à la médiane des départements de métropole</p></div><div id="matrix"></div><p class="small muted" style="margin-top:8px">Chaque point est un département ; ceux de la région sont en couleur, ' + esc(d.nom) + ' est nommé. Les quadrants sont des propositions de lecture, pas des injonctions.</p></section>' +
     annuaireHTML(d, q, 'du département') +
