@@ -1,0 +1,60 @@
+# Tableau de bord territorial de l'usage réel MSSanté
+
+Site statique, sans backend, en un seul dossier. Trois écrans navigables par adresse partageable :
+`#/` (France), `#/region/ARA` (région), `#/dept/74` (département). La profession et le mode d'exercice
+se transmettent dans l'adresse : `#/dept/74?p=Infirmier&m=liberal`, l'indicateur de référence avec `i=usage`
+(équipés actifs) ; sans paramètre, une adresse ouvre sur les médecins, tous modes, taux de pénétration sur inscrits.
+
+## Contenu du dossier
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Page unique, CSS et JavaScript inclus. Ne lit que la structure du JSON, jamais des valeurs codées en dur. |
+| `dashboard_data.json` | Jeu de données consolidé produit par `build_dashboard_data.py` (seule source de vérité). |
+| `departements.geojson` | Contours simplifiés des 96 départements de métropole (dépôt public gregoiredavid/france-geojson) et des cinq départements d'outre-mer, ajoutés depuis le même dépôt et simplifiés. |
+| `netlify.toml` | Configuration de déploiement minimale. |
+
+La bibliothèque D3 (version 7.9.0) est chargée depuis cdnjs en version épinglée. Aucun stockage navigateur.
+
+## Régénérer le JSON à réception des données corrigées
+
+1. Déposer les fichiers livrés par BICOEUR (`T1_1.csv`, `T1_2.csv`, `T2_1.csv`, `T2_2.csv`, `T3_1.csv`, `T3_2.csv`, `T3_3.csv`, `T4.csv`, séparateur point-virgule, UTF-8) dans un dossier.
+2. Dans `build_dashboard_data.py`, ajuster la constante `SRC` (dossier des CSV) et le chemin de sortie `out`.
+3. Lancer `python3 build_dashboard_data.py` (nécessite pandas). Le script affiche les totaux de contrôle : nombre de départements, BAL territorialisées, blocs FLXREF et NR.
+4. Copier le `dashboard_data.json` produit dans ce dossier, à la place de l'ancien.
+
+Rien d'autre n'a à changer : la ligne d'information sur les boîtes non territorialisées, le taux de couverture
+en pied de page et le bandeau de limites sont calculés ou lus depuis le JSON (`meta.limites`, `non_territorialise`).
+Si le bloc FLXREF disparaît après correction, la ligne d'information disparaît d'elle-même.
+
+## Déployer
+
+Avec l'interface en ligne de commande Netlify :
+
+```
+netlify deploy --prod --dir=site
+```
+
+ou, depuis ce dossier, `netlify deploy --prod --dir=.`. Le dossier peut aussi être déposé tel quel par glisser-déposer
+dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (le `netlify.toml` publie la racine).
+
+## Vérifications rapides après redéploiement
+
+* `#/dept/74`, médecins tous modes : usage des équipés, équipement et pénétration sur inscrits s'affichent avec leurs effectifs.
+* `#/region/ARA` : l'usage des équipés de la région est la somme des effectifs de ses départements, jamais une moyenne de taux.
+* `#/` : la ligne « boîtes non rattachées à un département » reflète les effectifs du JSON.
+
+## Règles de lecture intégrées
+
+* Indicateur de référence : le taux de pénétration sur inscrits (émetteurs rapportés aux inscrits au RPPS), lu comme la
+  part de marché de la messagerie. Le bouton « Équipés actifs » bascule sur l'usage des équipés (émetteurs rapportés aux
+  détenteurs d'une boîte). Quand la pénétration n'est pas disponible (mode libéraux ou salariés, profession sans
+  dénominateur territorialisé), la page bascule d'elle-même sur l'usage des équipés et le dit.
+
+* Masquage sous dix individus (praticiens détenteurs ou boîtes) : la cellule affiche « < 10 » et aucun taux n'est calculé.
+* Les agrégats région et France additionnent les effectifs avant de diviser.
+* Le diagnostic « où porter les efforts » utilise la médiane des départements de métropole, calculée à l'exécution.
+* Lorsque le dénominateur d'une profession ne porte pas de département d'inscription pour au moins 90 % des inscrits
+  (cas des infirmiers, des pharmaciens et des sages-femmes dans la livraison du 15 septembre 2026), l'équipement et la
+  pénétration ne sont pas calculés par territoire et la lecture se limite à l'usage des équipés. Ce seuil est la
+  constante `SEUIL_COUVERTURE` dans `index.html`.

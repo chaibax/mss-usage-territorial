@@ -1,0 +1,20 @@
+# Site statique, aucune commande de build : on publie le dossier site/ tel quel.
+[build]
+  publish = "site"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
+    X-Content-Type-Options = "nosniff"
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/*.json"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+
+[[headers]]
+  for = "/*.geojson"
+  [headers.values]
+    Content-Type = "application/geo+json; charset=utf-8"
