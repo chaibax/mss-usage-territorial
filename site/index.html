@@ -269,7 +269,7 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
 </style>
 </head>
 <body>
-<div class="beta" role="note"><span class="tagbeta">bêta</span><span>Version de travail : chiffres calculés sur la livraison BICOEUR du 15 septembre 2026, deux anomalies connues non corrigées. Ordres de grandeur à discuter, pas des résultats consolidés ; limites détaillées en bas de page.</span></div>
+<div class="beta" role="note"><span class="tagbeta">bêta</span><span>Ce tableau de bord est encore en construction : il évolue régulièrement et ses indicateurs continuent d’être améliorés.</span></div>
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">
@@ -505,7 +505,7 @@ function couloirDiag(bloc) {
   if (v == null || med == null) return { label: 'effectifs insuffisants', phrase: 'Les boîtes ' + balLabel() + ' du couloir ' + lab + ' sont trop peu nombreuses sur ce territoire pour proposer une lecture.' };
   const hiA = v >= med, hiP = c.poidsSel != null && m.poids != null && c.poidsSel >= m.poids;
   const part = 'Le couloir ' + lab + ' pèse ' + fmtPct(c.poidsSel, 0) + ' du parc ' + balAdj() + ' du territoire, contre une médiane de ' + fmtPct(m.poids, 0) + ' dans les départements de métropole, et ' + fmtPct(v) + ' de ses boîtes ' + balLabel() + ' sont actives, contre ' + fmtPct(med) + '. ';
-  if (hiP && hiA) return { label: 'couloir installé et actif', phrase: part + 'Ce couloir est à la fois bien implanté et plus actif que la médiane : sa pratique mériterait d’être documentée.' };
+  if (hiP && hiA) return { label: 'couloir installé, effort à poursuivre', phrase: part + 'Ce couloir est à la fois bien implanté et plus actif que la médiane, mais une grande part de ses boîtes reste inactive : l’effort est à poursuivre.' };
   if (hiP && !hiA) return { label: 'priorité d’activation', phrase: part + 'Le parc est là mais il sert moins qu’ailleurs : c’est le profil d’une priorité d’activation sur ce couloir.' };
   if (!hiP && hiA) return { label: 'noyau actif à étendre', phrase: part + 'Le parc du couloir est plus petit qu’ailleurs mais il sert davantage : l’enjeu est l’extension à partir de ce noyau.' };
   return { label: 'couloir peu présent et peu actif', phrase: part + 'Le couloir est à la fois moins présent et moins actif que la médiane : déploiement et activation sont à mener de front.' };
@@ -544,9 +544,9 @@ function medians(prof) {
 const DIAG = {
   deployer: { label: 'déployer et activer', phrase: 'Ce territoire relèverait d’abord d’une logique de déploiement et d’activation : la part de praticiens équipés et la part d’équipés qui utilisent la messagerie seraient toutes deux en dessous de la médiane des départements de métropole.' },
   activer: { label: 'activer', phrase: 'Ce territoire relèverait d’abord d’une logique d’activation : le parc est là, l’équipement dépasse la médiane des départements de métropole, mais l’usage des équipés reste en dessous.' },
-  etendre: { label: 'étendre à partir du noyau actif', phrase: 'Ce territoire relèverait d’une logique d’extension à partir du noyau actif : les équipés utilisent la messagerie plus que la médiane, mais l’équipement reste en dessous.' },
-  consolider: { label: 'consolider et documenter la pratique', phrase: 'Ce territoire relèverait d’une logique de consolidation : équipement et usage des équipés dépassent tous deux la médiane des départements de métropole ; sa pratique mériterait d’être documentée.' },
-  usage_haut: { label: 'usage des équipés au-dessus de la médiane', phrase: 'Pour cette profession, le dénominateur ne porte pas de département d’inscription : l’équipement n’est pas calculable par territoire et la lecture se limite à l’usage des équipés, ici au-dessus de la médiane des départements de métropole.' },
+  etendre: { label: 'étendre à partir du noyau actif', phrase: 'Ce territoire relèverait d’une logique d’extension à partir du noyau actif : les équipés utilisent la messagerie plus que la médiane, mais l’équipement reste en dessous. L’effort est à poursuivre sur l’équipement.' },
+  consolider: { label: 'consolider et poursuivre l’effort', phrase: 'Ce territoire relèverait d’une logique de consolidation : équipement et usage des équipés dépassent tous deux la médiane des départements de métropole. L’effort est à poursuivre, car dépasser la médiane ne signifie pas que l’usage est généralisé : la majorité des professionnels n’émet toujours pas.' },
+  usage_haut: { label: 'usage des équipés au-dessus de la médiane', phrase: 'Pour cette profession, le dénominateur ne porte pas de département d’inscription : l’équipement n’est pas calculable par territoire et la lecture se limite à l’usage des équipés, ici au-dessus de la médiane des départements de métropole. L’effort reste à poursuivre : la médiane est un repère entre territoires, pas un objectif atteint.' },
   usage_bas: { label: 'usage des équipés en dessous de la médiane', phrase: 'Pour cette profession, le dénominateur ne porte pas de département d’inscription : l’équipement n’est pas calculable par territoire et la lecture se limite à l’usage des équipés, ici en dessous de la médiane des départements de métropole.' },
   nd: { label: 'effectifs insuffisants', phrase: 'Les effectifs de ce territoire pour cette profession sont trop faibles pour proposer une lecture.' }
 };
@@ -1299,7 +1299,7 @@ function drawMatrix(container, dept) {
     svg.append('text').attr('class', 'quad').attr('x', qx(true)).attr('y', y(m.us) + 14).attr('text-anchor', qa(true)).text('déployer et activer');
     svg.append('text').attr('class', 'quad').attr('x', qx(false)).attr('y', y(m.us) + 14).attr('text-anchor', qa(false)).text('activer');
     svg.append('text').attr('class', 'quad').attr('x', qx(true)).attr('y', mT + 12).attr('text-anchor', qa(true)).text('étendre à partir du noyau actif');
-    svg.append('text').attr('class', 'quad').attr('x', qx(false)).attr('y', mT + 12).attr('text-anchor', qa(false)).text('consolider et documenter');
+    svg.append('text').attr('class', 'quad').attr('x', qx(false)).attr('y', mT + 12).attr('text-anchor', qa(false)).text('consolider et poursuivre');
   }
   const others = pts.filter(p => p.d.region !== dept.region), regs = pts.filter(p => p.d.region === dept.region && p.d.code !== dept.code), me = pts.find(p => p.d.code === dept.code);
   const tipP = p => '<b>' + esc(p.d.nom) + ' (' + p.d.code + ')</b>' + row('Équipement', fmtPct(p.x)) + row('Usage des équipés', fmtPct(p.y)) + row('Détenteurs / inscrits', fmtInt(p.i.t.praticiens_detenteurs) + ' / ' + fmtInt(p.i.ins));

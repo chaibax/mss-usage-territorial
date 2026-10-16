@@ -43,7 +43,9 @@ dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (l
 
 ## Repères d'interface
 
-Un bandeau « bêta » rappelle en haut de page que les chiffres portent sur une livraison non corrigée. Chaque écran se
+Un bandeau « bêta » rappelle en haut de page que le tableau de bord est en construction. Les lectures proposées ne
+félicitent jamais un territoire : au-dessus de la médiane, la formule est « consolider et poursuivre l'effort », la
+médiane étant un repère entre territoires et non un objectif atteint. Chaque écran se
 termine par un index « Aller à un territoire », régions en titres cliquables et départements en pastilles, pour que la
 lecture régionale reste accessible depuis n'importe quelle page.
 
