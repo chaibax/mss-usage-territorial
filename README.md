@@ -4,7 +4,8 @@ Site statique, sans backend, en un seul dossier. Trois écrans navigables par ad
 `#/` (France), `#/region/ARA` (région), `#/dept/74` (département). La profession et le mode d'exercice
 se transmettent dans l'adresse : `#/dept/74?p=Infirmier&m=liberal`, l'indicateur de référence avec `i=usage`
 (équipés actifs), le signal d'activité avec `s=connexion`, le couloir avec `c=hopital`
-(valeurs : `ville`, `hopital`, `pharma`, `bio`, `ms`, `nc`), la maille de la carte de France avec `g=region` ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
+(valeurs : `ville`, `hopital`, `pharma`, `bio`, `ms`, `nc`), la maille de la carte de France avec `g=region`,
+le type de boîte avec `b=org` (en lecture par couloir seulement) ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
 signal émetteurs, taux de pénétration sur inscrits.
 
 ## Contenu du dossier
@@ -67,6 +68,13 @@ dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (l
   efforts » et le tableau des six professions disparaissent de la fiche département, et le tableau par département de la
   fiche région passe en colonnes de couloir. Le bouton « ? » de la barre ouvre la fenêtre d'aide « Ce qu'est un couloir »,
   dont la table de couverture est calculée à l'exécution (`helpHTML`).
+
+* Type de boîte : en lecture par couloir, un commutateur « Boîtes » choisit les boîtes personnelles (par défaut) ou les
+  boîtes organisationnelles, c'est à dire les boîtes de service, de secrétariat ou de pôle. Il pilote le chiffre
+  principal, la carte, le classement des régions, les tuiles, la lecture proposée et le tableau par département. Le
+  couloir hôpital concentre 56,5 % du parc organisationnel territorialisé et ces boîtes émettent davantage que les
+  personnelles du même couloir, d'où l'intérêt de la bascule. Une boîte organisationnelle n'a pas de titulaire : aucun
+  dénombrement de praticiens n'est possible derrière.
 
 * Filtre couloir : le couloir est celui de la structure de rattachement de la boîte dans l'annuaire, pas la profession
   de son titulaire. Quand un couloir est choisi, le chiffre principal, la carte, le classement des régions et les tuiles
