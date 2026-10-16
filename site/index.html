@@ -81,6 +81,16 @@ p{margin:0}
 .seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
 .seg button:focus-visible{outline-offset:-2px}
 .seg button:disabled{cursor:not-allowed;opacity:.5}
+.ctrl select:disabled{opacity:.5;cursor:not-allowed}
+button.help{width:20px;height:20px;border-radius:50%;border:1px solid var(--hair-2);background:var(--surface-2);color:var(--ink-2);font-size:.75rem;line-height:1;cursor:pointer;padding:0;flex:none}
+button.help:hover{border-color:var(--accent);color:var(--accent-ink)}
+dialog.helpbox{border:1px solid var(--hair);border-radius:12px;padding:0;max-width:720px;width:calc(100% - 32px);background:var(--surface);color:var(--ink);box-shadow:0 20px 60px -20px rgba(0,0,0,.45)}
+dialog.helpbox::backdrop{background:rgba(10,14,20,.45)}
+dialog.helpbox .hd{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:16px 20px 0}
+dialog.helpbox .bd{padding:10px 20px 20px;display:grid;gap:10px;color:var(--ink-2);font-size:.92rem;max-height:70vh;overflow:auto}
+dialog.helpbox .bd p{max-width:80ch}
+dialog.helpbox .bd b{color:var(--ink)}
+dialog.helpbox table{margin-top:4px}
 
 /* ---------- layout ---------- */
 main{max-width:1180px;margin:0 auto;padding-block:22px 28px;padding-inline:16px}
@@ -146,6 +156,8 @@ svg{display:block;max-width:100%;height:auto;font-family:var(--sans)}
 .map-wrap{position:relative}
 .map-wrap svg{max-height:640px;margin:0 auto}
 .map path.dep{stroke:var(--surface);stroke-width:.7;cursor:pointer;transition:opacity .12s}
+.map.maille-region path.dep{stroke-width:.3;stroke:var(--surface);opacity:.92}
+.map .regborders path{stroke:var(--ink);stroke-width:1.2;opacity:.75;fill:none}
 .map path.dep:hover,.map path.dep:focus-visible{stroke:var(--ink);stroke-width:1.4;outline:none}
 .map path.dep.dim{opacity:.55}
 .map .inset-lab{font-size:11px;fill:var(--muted)}
@@ -253,12 +265,10 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
       <span class="crumb" id="crumb"></span>
     </div>
     <div class="controls" id="controls">
-      <label class="ctrl" for="sel-prof">Profession
-        <select id="sel-prof" aria-label="Profession"></select>
+      <label class="ctrl" for="sel-lecture">Lecture
+        <select id="sel-lecture" aria-label="Lecture : par profession ou par couloir"></select>
       </label>
-      <label class="ctrl" for="sel-couloir">Couloir
-        <select id="sel-couloir" aria-label="Couloir de la structure de rattachement"></select>
-      </label>
+      <button type="button" class="help" id="btn-help" aria-haspopup="dialog" title="Ce qu’est un couloir" aria-label="Aide : ce qu’est un couloir">?</button>
       <div class="ctrl" role="group" aria-label="Signal d'activité">
         <span>Activité</span>
         <div class="seg" id="seg-signal">
@@ -288,6 +298,10 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
 <main id="app"><div class="loading">Chargement des données BICOEUR…</div></main>
 <footer class="mentions" id="mentions"></footer>
 <div class="tip" id="tip" role="status" aria-live="polite"></div>
+<dialog class="helpbox" id="help-couloir" aria-labelledby="help-h">
+  <div class="hd"><h2 id="help-h">Ce qu’est un couloir</h2><button type="button" class="btn ghost" id="help-close">Fermer</button></div>
+  <div class="bd" id="help-body"></div>
+</dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script>
@@ -347,7 +361,7 @@ const ratio = (a, b) => (b > 0 ? a / b : null);
 /* ------------------------------------------------------------------ */
 /* État                                                                */
 /* ------------------------------------------------------------------ */
-const state = { prof: 'Médecin', mode: 'tous', metric: 'penetration', signal: 'emission', couloir: 'tous', route: { kind: 'home' } };
+const state = { prof: 'Médecin', mode: 'tous', metric: 'penetration', signal: 'emission', couloir: 'tous', maille: 'dept', route: { kind: 'home' } };
 const COULOIR_BY_KEY = k => COULOIR_GROUPES.find(g => g.key === k);
 const METRIC_LABEL = { penetration: 'Taux de pénétration sur inscrits', usage: 'Usage des équipés', connexion: 'Boîtes actives (émission ou connexion)' };
 const METRIC_SHORT = { penetration: 'pénétration sur inscrits', usage: 'usage des équipés', connexion: 'part des boîtes actives (émission ou connexion)' };
@@ -444,6 +458,44 @@ function denomCoverage(prof) {
 function denomOK(prof) { return denomCoverage(prof) >= SEUIL_COUVERTURE; }
 
 /* Médianes de métropole, calculées à l'exécution */
+const medCouloirCache = new Map();
+function mediansCouloir(key) {
+  if (medCouloirCache.has(key)) return medCouloirCache.get(key);
+  const pl = [], pf = [], po = [];
+  DATA.departements.filter(isMetro).forEach(d => {
+    const c = cind(d, key);
+    if (c.plancher != null) { pl.push(c.plancher); pf.push(c.plafond); }
+    if (c.poids != null) po.push(c.poids);
+  });
+  const m = { pl: d3.median(pl), pf: d3.median(pf), poids: d3.median(po) };
+  medCouloirCache.set(key, m); return m;
+}
+function couloirDiag(bloc) {
+  const c = cind(bloc, state.couloir), m = mediansCouloir(state.couloir), lab = couloirLabel().toLowerCase();
+  const cx = state.signal === 'connexion';
+  const v = cx ? c.plafond : c.plancher, med = cx ? m.pf : m.pl;
+  if (v == null || med == null) return { label: 'effectifs insuffisants', phrase: 'Les boîtes du couloir ' + lab + ' sont trop peu nombreuses sur ce territoire pour proposer une lecture.' };
+  const hiA = v >= med, hiP = c.poids != null && m.poids != null && c.poids >= m.poids;
+  const part = 'Le couloir ' + lab + ' pèse ' + fmtPct(c.poids, 0) + ' du parc personnel du territoire, contre une médiane de ' + fmtPct(m.poids, 0) + ' dans les départements de métropole, et ' + fmtPct(v) + ' de ses boîtes sont actives, contre ' + fmtPct(med) + '. ';
+  if (hiP && hiA) return { label: 'couloir installé et actif', phrase: part + 'Ce couloir est à la fois bien implanté et plus actif que la médiane : sa pratique mériterait d’être documentée.' };
+  if (hiP && !hiA) return { label: 'priorité d’activation', phrase: part + 'Le parc est là mais il sert moins qu’ailleurs : c’est le profil d’une priorité d’activation sur ce couloir.' };
+  if (!hiP && hiA) return { label: 'noyau actif à étendre', phrase: part + 'Le parc du couloir est plus petit qu’ailleurs mais il sert davantage : l’enjeu est l’extension à partir de ce noyau.' };
+  return { label: 'couloir peu présent et peu actif', phrase: part + 'Le couloir est à la fois moins présent et moins actif que la médiane : déploiement et activation sont à mener de front.' };
+}
+function couloirDeptTable(depts, hlCode) {
+  const lab = couloirLabel().toLowerCase();
+  const rows = depts.map(d => {
+    const c = cind(d, state.couloir);
+    return '<tr' + (d.code === hlCode ? ' class="hl"' : '') + '><td><a href="' + hrefFor({ kind: 'dept', code: d.code }) + '">' + esc(d.nom) + '</a> <span class="muted">' + d.code + '</span></td>' +
+      '<td class="num">' + fmtInt(c.PER.t) + '</td>' +
+      '<td class="num">' + (c.poids == null ? 'n. d.' : fmtPct(c.poids)) + '</td>' +
+      '<td class="num">' + (c.masked ? '< ' + SEUIL : fmtPct(c.plancher) + '<span class="sub">' + fmtInt(c.PER.p) + ' boîtes</span>') + '</td>' +
+      '<td class="num">' + (c.masked ? '< ' + SEUIL : fmtPct(c.plafond) + '<span class="sub">' + fmtInt(c.PER.f) + ' boîtes</span>') + '</td>' +
+      '<td class="num">' + fmtInt(c.ORG.t) + (c.orgPlancher == null ? '' : '<span class="sub">' + fmtPct(c.orgPlancher) + ' ont émis</span>') + '</td></tr>';
+  }).join('');
+  return '<div class="tblwrap"><table><thead><tr><th>Département</th><th>Boîtes du couloir ' + esc(lab) + '</th><th>Part du parc</th><th>Ont émis</th><th>Émission ou connexion</th><th>Boîtes organisationnelles</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
 const medCache = new Map();
 function medians(prof) {
   if (medCache.has(prof)) return medCache.get(prof);
@@ -497,11 +549,13 @@ function parseHash() {
   const h = location.hash.replace(/^#/, '') || '/';
   const [path, qs] = h.split('?');
   const q = new URLSearchParams(qs || '');
-  state.prof = (q.get('p') && DATA.national_complet[q.get('p')]) ? q.get('p') : 'Médecin';
-  state.mode = (q.get('m') && MODES.includes(q.get('m'))) ? q.get('m') : 'tous';
+  state.couloir = (q.get('c') && COULOIR_BY_KEY(q.get('c'))) ? q.get('c') : 'tous';
+  /* Lecture par couloir et lecture par profession s'excluent : les couloirs ne sont pas ventilés par profession. */
+  state.prof = (state.couloir === 'tous' && q.get('p') && DATA.national_complet[q.get('p')]) ? q.get('p') : 'Médecin';
+  state.mode = (state.couloir === 'tous' && q.get('m') && MODES.includes(q.get('m'))) ? q.get('m') : 'tous';
   state.metric = q.get('i') === 'usage' ? 'usage' : 'penetration';
   state.signal = q.get('s') === 'connexion' ? 'connexion' : 'emission';
-  state.couloir = (q.get('c') && COULOIR_BY_KEY(q.get('c'))) ? q.get('c') : 'tous';
+  state.maille = q.get('g') === 'region' ? 'region' : 'dept';
   const parts = path.split('/').filter(Boolean);
   if (parts[0] === 'dept' && parts[1] && byCode.has(parts[1])) return { kind: 'dept', code: parts[1] };
   if (parts[0] === 'region' && parts[1] && DATA.regions[parts[1]]) return { kind: 'region', code: parts[1] };
@@ -512,11 +566,12 @@ function hrefFor(route) {
   if (route.kind === 'dept') p = '#/dept/' + route.code;
   if (route.kind === 'region') p = '#/region/' + route.code;
   const q = new URLSearchParams();
-  if (state.prof !== 'Médecin') q.set('p', state.prof);
-  if (state.mode !== 'tous') q.set('m', state.mode);
+  if (state.couloir === 'tous' && state.prof !== 'Médecin') q.set('p', state.prof);
+  if (state.couloir === 'tous' && state.mode !== 'tous') q.set('m', state.mode);
   if (state.metric !== 'penetration') q.set('i', state.metric);
   if (state.signal !== 'emission') q.set('s', state.signal);
   if (state.couloir !== 'tous') q.set('c', state.couloir);
+  if (state.maille !== 'dept') q.set('g', state.maille);
   const s = q.toString();
   return p + (s ? '?' + s : '');
 }
@@ -545,25 +600,35 @@ Promise.all([
 });
 
 function initControls() {
-  const sel = document.getElementById('sel-prof');
-  sel.innerHTML = PROF_ALL.map(p => '<option value="' + esc(p) + '">' + esc(p === 'Toutes professions' ? p : PROF_PLURAL[p].charAt(0).toUpperCase() + PROF_PLURAL[p].slice(1)) + '</option>').join('');
-  sel.value = state.prof;
-  sel.addEventListener('change', () => { state.prof = sel.value; go(state.route); });
+  const sel = document.getElementById('sel-lecture');
+  sel.innerHTML =
+    '<optgroup label="Par profession, lecture au praticien">' +
+    PROF_ALL.map(p => '<option value="p:' + esc(p) + '">' + esc(p === 'Toutes professions' ? p : PROF_PLURAL[p].charAt(0).toUpperCase() + PROF_PLURAL[p].slice(1)) + '</option>').join('') +
+    '</optgroup><optgroup label="Par couloir, lecture à la boîte">' +
+    COULOIR_GROUPES.map(g => '<option value="c:' + g.key + '">' + esc(g.label) + '</option>').join('') +
+    '</optgroup>';
+  sel.addEventListener('change', () => {
+    const v = sel.value;
+    if (v.slice(0, 2) === 'c:') { state.couloir = v.slice(2); state.prof = 'Médecin'; state.mode = 'tous'; }
+    else { state.couloir = 'tous'; state.prof = v.slice(2); }
+    go(state.route);
+  });
+  const dlg = document.getElementById('help-couloir');
+  document.getElementById('btn-help').addEventListener('click', () => { document.getElementById('help-body').innerHTML = helpHTML(); dlg.showModal(); });
+  document.getElementById('help-close').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', ev => { if (ev.target === dlg) dlg.close(); });
   document.querySelectorAll('#seg-mode button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; go(state.route); }));
   document.querySelectorAll('#seg-metric button').forEach(b => b.addEventListener('click', () => { state.metric = b.dataset.metric; go(state.route); }));
   document.querySelectorAll('#seg-signal button').forEach(b => b.addEventListener('click', () => { state.signal = b.dataset.signal; go(state.route); }));
-  const selc = document.getElementById('sel-couloir');
-  selc.innerHTML = '<option value="tous">Tous les couloirs</option>' + COULOIR_GROUPES.map(g => '<option value="' + g.key + '">' + esc(g.label) + '</option>').join('');
-  selc.value = state.couloir;
-  selc.addEventListener('change', () => { state.couloir = selc.value; go(state.route); });
 }
 function syncControls() {
-  document.getElementById('sel-prof').value = state.prof;
-  document.getElementById('sel-couloir').value = state.couloir;
-  document.querySelectorAll('#seg-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+  const cl = state.couloir !== 'tous';
+  document.getElementById('sel-lecture').value = cl ? 'c:' + state.couloir : 'p:' + state.prof;
+  /* Le mode d'exercice et l'indicateur ne s'appliquent pas à une lecture par couloir. */
+  document.querySelectorAll('#seg-mode button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)); b.disabled = cl; });
   document.querySelectorAll('#seg-signal button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.signal === state.signal)));
   /* La connexion n'est connue qu'à la boîte : le choix pénétration / équipés actifs ne s'applique pas à ce signal */
-  document.querySelectorAll('#seg-metric button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.metric === state.metric)); b.disabled = state.signal === 'connexion'; });
+  document.querySelectorAll('#seg-metric button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.metric === state.metric)); b.disabled = cl || state.signal === 'connexion'; });
 }
 
 /* Indicateur effectivement affiché sur les cartes, histogrammes et tuiles :
@@ -646,7 +711,9 @@ function renderMentions() {
 function crumb(html) { document.getElementById('crumb').innerHTML = html; }
 function profLabel() { return PROF_PLURAL[state.prof]; }
 function modeSuffix() { return state.mode === 'tous' ? '' : ' ' + MODE_LABEL[state.mode]; }
-function subjectLabel() { return profLabel() + modeSuffix(); }
+function subjectLabel() { return state.couloir !== 'tous' ? 'boîtes du couloir ' + couloirLabel().toLowerCase() : profLabel() + modeSuffix(); }
+function diagSubject() { return state.couloir !== 'tous' ? 'couloir ' + couloirLabel().toLowerCase() : PROF_PLURAL[state.prof] + ' tous modes'; }
+function blocDiag(bloc) { return state.couloir !== 'tous' ? couloirDiag(bloc) : diagnostic(bloc, state.prof); }
 
 /* Bandeau de limites, mot pour mot depuis meta.limites */
 function limitsHTML(open) {
@@ -717,39 +784,107 @@ function renderHome(app) {
     nonTerrHTML() +
     couloirNote() +
     fallbackNote() +
-    '<section class="panel" aria-labelledby="h-map"><div class="panel-h"><h2 id="h-map">' + mLabel() + ' par département</h2><p class="sub">' + esc(subjectLabel()) + ' ; parc territorialisé</p></div><div class="map-wrap" id="map"></div><div class="legend" id="map-legend"></div><p class="small muted" style="margin-top:8px">Survolez un département pour ses trois indicateurs clés, cliquez pour ouvrir sa fiche. Les cinq départements d’outre-mer figurent en encarts.</p></section>' +
+    '<section class="panel" aria-labelledby="h-map"><div class="panel-h"><h2 id="h-map">' + mLabel() + (state.maille === 'region' ? ' par région' : ' par département') + '</h2>' +
+    '<div class="ctrl"><span class="sub">Maille</span><div class="seg" id="seg-maille">' +
+    '<button type="button" data-maille="dept" aria-pressed="' + (state.maille === 'dept') + '">Départements</button>' +
+    '<button type="button" data-maille="region" aria-pressed="' + (state.maille === 'region') + '">Régions</button></div></div></div>' +
+    '<div class="map-wrap" id="map"></div><div class="legend" id="map-legend"></div><p class="small muted" style="margin-top:8px">Survolez un territoire pour ses indicateurs clés, cliquez pour ouvrir sa fiche. Les cinq départements d’outre-mer figurent en encarts. En maille régionale, les contours sont déduits du fond départemental et les classes sont calculées sur les régions.</p></section>' +
     '<section class="panel" aria-labelledby="h-reg"><div class="panel-h"><h2 id="h-reg">' + mLabel() + ' par région</h2><p class="sub">comparé à la France, même périmètre</p></div><div id="regbars"></div><p class="small muted" style="margin-top:8px">Régions triées par ' + mShort() + ', sans rang affiché : le repère est la ligne France, pas le voisin. Cliquez sur une région pour sa fiche.</p></section>' +
     limitsHTML(false) +
     '</div>';
-  drawMap(document.getElementById('map'), document.getElementById('map-legend'));
+  drawMap(document.getElementById('map'), document.getElementById('map-legend'), { maille: state.maille });
   drawRegionBars(document.getElementById('regbars'));
+  document.querySelectorAll('#seg-maille button').forEach(b => b.addEventListener('click', () => { state.maille = b.dataset.maille; go(state.route); }));
 }
 function kpi(v, l) { return '<div class="kpi"><div class="v tab">' + v + '</div><div class="l">' + l + '</div></div>'; }
 
+/* Fenêtre d'aide : la table de couverture est calculée à l'exécution, elle suit les données */
+function helpHTML() {
+  const rows = COULOIR_GROUPES.map(g => ({ g, c: cind(franceTerr, g.key) })).sort((a, b) => b.c.PER.t - a.c.PER.t);
+  const parc = rows.length ? rows[0].c.parcPER : 0;
+  return '<p><b>Le couloir est un attribut de la structure</b> à laquelle une boîte aux lettres MSSanté est rattachée dans l’annuaire, et non une caractéristique du professionnel qui l’utilise. Il provient de la nomenclature des couloirs du Ségur du numérique en santé, portée par l’Agence du numérique en santé (ANS) : médecine de ville, hôpital, pharmacie, biologie médicale, radiologie, médico-social et social, plus une catégorie « non classable, hors Ségur ou fermé ». Le tableau de bord reprend le niveau 1 de cette nomenclature, en regroupant la biologie et la radiologie d’une part, les libellés du médico-social et du social d’autre part.</p>' +
+    '<p><b>Comment le lire.</b> Le filtre compte des boîtes, pas des professionnels, et toutes professions confondues : un médecin hospitalier, une sage-femme et une secrétaire du même établissement relèvent du même couloir. Un praticien qui exerce en ville et à l’hôpital compte dans les deux. L’indicateur affiché est la part des boîtes personnelles du couloir qui sont actives, au sens émission, ou émission ou connexion selon le signal choisi.</p>' +
+    '<p><b>Ce qu’il ne permet pas.</b> Ni taux d’équipement, ni taux de pénétration sur les inscrits au répertoire partagé des professionnels de santé (RPPS) : le dénominateur des inscrits ne porte aucune information de structure, et la livraison ne dénombre pas les praticiens par couloir. C’est pourquoi la lecture par couloir et la lecture par profession s’excluent dans le sélecteur : elles ne peuvent pas être croisées. Le couloir ne distingue pas non plus CHU, centre hospitalier, établissement privé d’intérêt collectif et clinique : « Hôpital » est un bloc unique.</p>' +
+    '<p><b>Couverture.</b> Sur les ' + fmtInt(parc) + ' boîtes personnelles territorialisées :</p>' +
+    '<div class="tblwrap"><table><thead><tr><th>Couloir</th><th>Boîtes personnelles</th><th>Part du parc</th><th>Ont émis</th><th>Émission ou connexion</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td>' + esc(r.g.label) + '</td><td class="num">' + fmtInt(r.c.PER.t) + '</td><td class="num">' + fmtPct(r.c.poids) + '</td><td class="num">' + fmtPct(r.c.plancher) + '</td><td class="num">' + fmtPct(r.c.plafond) + '</td></tr>').join('') +
+    '</tbody></table></div>' +
+    '<p>La première ligne est la limite principale : près de quatre boîtes personnelles sur dix ne sont rattachées à aucun couloir qualifié. Le filtre décrit donc un parc partiellement qualifié, et une comparaison entre territoires reflète aussi la qualité du rattachement des structures à l’annuaire, pas seulement l’usage.</p>';
+}
+
 /* ---------- Carte ---------- */
-function drawMap(container, legendEl) {
-  const W = 760, H = 640;
-  const prof = state.prof, mode = state.mode;
+
+/* Frontières d'une région déduites du fond départemental : un segment partagé par deux départements
+   de la même région est interne, les segments non partagés forment sa frontière. On ne fabrique pas de
+   polygone, on dessine les segments restants : pas de raccordement d'anneaux, donc pas d'artefact. */
+const regionEdgeCache = new Map();
+function regionOutline(code) {
+  if (regionEdgeCache.has(code)) return regionEdgeCache.get(code);
+  const codes = new Set((byRegion.get(code) || []).map(d => d.code));
+  const k = pt => pt[0].toFixed(5) + ',' + pt[1].toFixed(5);
+  const count = new Map(), edges = [];
+  GEO.features.filter(f => codes.has(f.properties.code)).forEach(f => {
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    polys.forEach(poly => poly.forEach(ring => {
+      for (let i = 0; i < ring.length - 1; i++) {
+        const a = ring[i], b = ring[i + 1], ka = k(a), kb = k(b);
+        const id = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+        count.set(id, (count.get(id) || 0) + 1);
+        edges.push({ a: a, b: b, id: id });
+      }
+    }));
+  });
+  const geom = { type: 'MultiLineString', coordinates: edges.filter(e => count.get(e.id) === 1).map(e => [e.a, e.b]) };
+  regionEdgeCache.set(code, geom);
+  return geom;
+}
+
+/* Unités cartographiques de la maille demandée, avec leurs indicateurs */
+function mapUnits(maille) {
+  const out = new Map();
+  if (maille === 'region') regionAgg.forEach(r => out.set(r.code, { code: r.code, nom: r.nom, maille: 'region', i: ind(r, state.prof, state.mode) }));
+  else DATA.departements.forEach(d => out.set(d.code, { code: d.code, nom: d.nom, maille: 'dept', i: ind(d, state.prof, state.mode) }));
+  return out;
+}
+
+/* Carte choroplèthe. opts : maille ('dept' ou 'region'), only (codes de départements à afficher),
+   insets (encarts outre-mer), size. L'échelle de couleurs est toujours calculée sur la France entière,
+   pour que les couleurs d'une carte régionale soient comparables à celles de la carte nationale. */
+function drawMap(container, legendEl, opts) {
+  opts = opts || {};
+  const maille = opts.maille || 'dept';
+  const units = mapUnits(maille);
   const vals = [];
-  const byC = new Map();
-  DATA.departements.forEach(d => { const i = ind(d, prof, mode); byC.set(d.code, i); const v = metricValue(i); if (v != null) vals.push(v); });
+  units.forEach(u => { const v = metricValue(u.i); if (v != null) vals.push(v); });
   const colors = ['var(--seq-1)', 'var(--seq-2)', 'var(--seq-3)', 'var(--seq-4)', 'var(--seq-5)'];
   const scale = d3.scaleQuantile().domain(vals).range(colors);
   const qs = scale.quantiles();
 
-  const svg = d3.select(container).html('').append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('class', 'map').attr('role', 'img')
-    .attr('aria-label', 'Carte des départements colorée par ' + mShort() + ', ' + subjectLabel());
+  const W = opts.size ? opts.size[0] : 760, H = opts.size ? opts.size[1] : 640;
+  const insets = opts.insets !== false;
+  const svg = d3.select(container).html('').append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('class', 'map' + (maille === 'region' && !opts.only ? ' maille-region' : '')).attr('role', 'img')
+    .attr('aria-label', 'Carte ' + (maille === 'region' ? 'des régions' : 'des départements') + ' colorée par ' + mShort() + ', ' + subjectLabel());
   const defs = svg.append('defs');
   const pat = defs.append('pattern').attr('id', 'hatch').attr('patternUnits', 'userSpaceOnUse').attr('width', 6).attr('height', 6).attr('patternTransform', 'rotate(45)');
   pat.append('rect').attr('width', 6).attr('height', 6).attr('fill', 'var(--surface)');
   pat.append('line').attr('x1', 0).attr('y1', 0).attr('x2', 0).attr('y2', 6).attr('stroke', 'var(--hair-2)').attr('stroke-width', 2);
 
-  const metro = { type: 'FeatureCollection', features: GEO.features.filter(f => f.properties.code.length === 2) };
-  const proj = d3.geoConicConformal().parallels([44, 49]).rotate([-3, 0]).fitExtent([[118, 8], [W - 8, H - 8]], metro);
+  /* Entités dessinées : départements de métropole, départements d'une région, ou régions de métropole */
+  const feats = opts.only
+    ? GEO.features.filter(f => opts.only.indexOf(f.properties.code) >= 0)
+    : GEO.features.filter(f => f.properties.code.length === 2);
+
+  const col = { type: 'FeatureCollection', features: feats };
+  const drom = opts.only ? opts.only.filter(c => DROM.indexOf(c) >= 0) : DROM;
+  const onlyDrom = opts.only && drom.length === opts.only.length;
+  const pad = insets ? [[118, 8], [W - 8, H - 8]] : [[8, 8], [W - 8, H - 8]];
+  const proj = onlyDrom ? d3.geoMercator().fitExtent(pad, col) : d3.geoConicConformal().parallels([44, 49]).rotate([-3, 0]).fitExtent(pad, col);
   const path = d3.geoPath(proj);
   const g = svg.append('g');
 
-  const fillFor = code => { const i = byC.get(code); const v = i ? metricValue(i) : null; return v != null ? scale(v) : 'url(#hatch)'; };
+  const unitCode = code => (maille === 'region' && byCode.has(code) ? byCode.get(code).region : code);
+  const fillFor = code => { const u = units.get(unitCode(code)); const v = u ? metricValue(u.i) : null; return v != null ? scale(v) : 'url(#hatch)'; };
+  const target = code => { const c = unitCode(code); return units.get(c) && units.get(c).maille === 'region' ? { kind: 'region', code: c } : { kind: 'dept', code: code }; };
   const drawFeatures = (sel, features, p) => {
     sel.selectAll('path').data(features).join('path')
       .attr('class', 'dep')
@@ -762,54 +897,68 @@ function drawMap(container, legendEl) {
       .on('mouseleave', hideTip)
       .on('focus', (ev, f) => { const b = ev.currentTarget.getBoundingClientRect(); showTip({ clientX: b.left + b.width / 2, clientY: b.top }, tipFor(f.properties.code)); })
       .on('blur', hideTip)
-      .on('click', (ev, f) => go({ kind: 'dept', code: f.properties.code }))
-      .on('keydown', (ev, f) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go({ kind: 'dept', code: f.properties.code }); } });
+      .on('click', (ev, f) => go(target(f.properties.code)))
+      .on('keydown', (ev, f) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(target(f.properties.code)); } });
   };
-  drawFeatures(g, metro.features, path);
+  drawFeatures(g, feats, path);
+  if (maille === 'region' && !opts.only) {
+    const gb = svg.append('g').attr('class', 'regborders').attr('pointer-events', 'none');
+    Array.from(regionAgg.keys()).filter(c => (byRegion.get(c) || []).some(isMetro)).forEach(c => {
+      gb.append('path').attr('d', path(regionOutline(c))).attr('stroke-linejoin', 'round');
+    });
+  }
 
   /* Encarts outre-mer, projetés séparément */
-  const box = 96, gap = 124, x0 = 8, y0 = 14;
-  DROM.forEach((code, k) => {
-    const f = GEO.features.find(ff => ff.properties.code === code);
-    const gi = svg.append('g').attr('transform', 'translate(' + x0 + ',' + (y0 + k * gap) + ')');
-    gi.append('rect').attr('class', 'inset-box').attr('width', box).attr('height', box).attr('rx', 3);
-    const d = byCode.get(code);
-    gi.append('text').attr('class', 'inset-lab').attr('x', box / 2).attr('y', box + 13).attr('text-anchor', 'middle').text(d ? d.nom : code);
-    if (!f) return;
-    const pj = d3.geoMercator().fitExtent([[6, 6], [box - 6, box - 6]], f);
-    drawFeatures(gi.append('g'), [f], d3.geoPath(pj));
-  });
+  if (insets) {
+    const box = 96, gap = 124, x0 = 8, y0 = 14;
+    drom.forEach((code, k) => {
+      const f = GEO.features.find(ff => ff.properties.code === code);
+      const gi = svg.append('g').attr('transform', 'translate(' + x0 + ',' + (y0 + k * gap) + ')');
+      gi.append('rect').attr('class', 'inset-box').attr('width', box).attr('height', box).attr('rx', 3);
+      const d = byCode.get(code);
+      const nom = maille === 'region' ? (DATA.regions[d.region] || d.nom) : (d ? d.nom : code);
+      gi.append('text').attr('class', 'inset-lab').attr('x', box / 2).attr('y', box + 13).attr('text-anchor', 'middle').text(nom);
+      if (!f) return;
+      const pj = d3.geoMercator().fitExtent([[6, 6], [box - 6, box - 6]], f);
+      drawFeatures(gi.append('g'), [f], d3.geoPath(pj));
+    });
+  }
 
   /* Légende */
-  const bounds = [d3.min(vals)].concat(qs, [d3.max(vals)]);
-  const f0 = v => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(v * 100);
-  let lg = '<span class="muted">' + mLabel() + ', cinq classes sur quantiles :</span>';
-  if (vals.length) {
-    for (let k = 0; k < 5; k++) {
-      const a = bounds[k], b = bounds[k + 1];
-      if (a == null || b == null) continue;
-      lg += '<span><span class="sw" style="background:' + colors[k] + '"></span>de ' + f0(a) + ' à ' + f0(b) + ' %</span>';
+  if (legendEl) {
+    const bounds = [d3.min(vals)].concat(qs, [d3.max(vals)]);
+    const f0 = v => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(v * 100);
+    let lg = '<span class="muted">' + mLabel() + ', cinq classes sur quantiles ' + (maille === 'region' ? 'des régions' : 'des départements') + ' :</span>';
+    if (vals.length) {
+      for (let k = 0; k < 5; k++) {
+        const a = bounds[k], b = bounds[k + 1];
+        if (a == null || b == null) continue;
+        lg += '<span><span class="sw" style="background:' + colors[k] + '"></span>de ' + f0(a) + ' à ' + f0(b) + ' %</span>';
+      }
     }
+    lg += '<span><span class="sw hatch"></span>effectif inférieur à ' + SEUIL + '</span>';
+    legendEl.innerHTML = lg;
   }
-  lg += '<span><span class="sw hatch"></span>effectif inférieur à ' + SEUIL + '</span>';
-  legendEl.innerHTML = lg;
 
   function tipFor(code) {
-    const d = byCode.get(code); if (!d) return '<b>' + esc(code) + '</b>Département absent des données';
-    const i = byC.get(code); const it = ind(d, prof, 'tous');
-    return '<b>' + esc(d.nom) + ' (' + esc(d.code) + ')</b>' +
-      (state.couloir !== 'tous' ? row('Couloir ' + couloirLabel().toLowerCase(), i.cl.masked ? '< ' + SEUIL : fmtPct(state.signal === 'connexion' ? i.cl.plafond : i.cl.plancher) + ' de ' + fmtInt(i.cl.PER.t) + ' boîtes') : '') +
-      (state.signal === 'connexion' ? row('Boîtes actives, connexion' + (mode !== 'tous' ? ', ' + MODE_LABEL[mode] : ''), i.masked ? '< ' + SEUIL : fmtPct(i.plafond) + ' (' + fmtInt(i.n.bal_actives_plafond) + ' sur ' + fmtInt(i.n.total_bal_per) + ')') : '') +
+    const c = unitCode(code), u = units.get(c);
+    if (!u) return '<b>' + esc(code) + '</b>Territoire absent des données';
+    const bloc = u.maille === 'region' ? regionAgg.get(c) : byCode.get(c);
+    const i = u.i, it = ind(bloc, state.prof, 'tous');
+    return '<b>' + esc(u.nom) + (u.maille === 'dept' ? ' (' + esc(c) + ')' : '') + '</b>' +
+      (state.couloir !== 'tous' ? row('Couloir ' + couloirLabel().toLowerCase(), i.cl.masked ? '< ' + SEUIL : fmtPct(state.signal === 'connexion' ? i.cl.plafond : i.cl.plancher) + ' de ' + fmtInt(i.cl.PER.t) + ' boîtes') +
+        row('Poids du couloir', fmtPct(i.cl.poids, 0) + ' du parc') :
       row('Pénétration sur inscrits', it.penetration == null ? 'n. d.' : fmtPct(it.penetration) + ' (' + fmtInt(it.t.praticiens_emetteurs) + ' sur ' + fmtInt(it.ins) + ')') +
-      row('Usage des équipés' + (mode !== 'tous' ? ', ' + MODE_LABEL[mode] : ''), i.masked ? '< ' + SEUIL : fmtPct(i.usage) + ' (' + fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ')') +
-      row('Équipement', it.equipement == null ? 'n. d.' : fmtPct(it.equipement)) +
+      row('Usage des équipés' + (state.mode !== 'tous' ? ', ' + MODE_LABEL[state.mode] : ''), i.masked ? '< ' + SEUIL : fmtPct(i.usage) + ' (' + fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ')') +
+      row('Boîtes actives, émission ou connexion', i.masked ? '< ' + SEUIL : fmtPct(i.plafond)) +
+      row('Équipement', it.equipement == null ? 'n. d.' : fmtPct(it.equipement))) +
       '<span style="opacity:.75">Ouvrir la fiche</span>';
   }
   function ariaFor(code) {
-    const d = byCode.get(code); if (!d) return code;
-    const i = byC.get(code);
-    const v = metricValue(i);
-    return d.nom + ', ' + mShort() + ' ' + (v == null ? 'non disponible' : fmtPct(v)) + '. Ouvrir la fiche.';
+    const u = units.get(unitCode(code));
+    if (!u) return code;
+    const v = metricValue(u.i);
+    return u.nom + ', ' + mShort() + ' ' + (v == null ? 'non disponible' : fmtPct(v)) + '. Ouvrir la fiche.';
   }
 }
 function row(l, v) { return '<div class="r"><span>' + l + '</span><span>' + v + '</span></div>'; }
@@ -975,22 +1124,26 @@ function renderRegion(app, code) {
   const r = regionAgg.get(code);
   const depts = (byRegion.get(code) || []).slice().sort((a, b) => a.code.localeCompare(b.code));
   crumb('<a href="#/">France</a> › ' + esc(r.nom));
-  const diag = diagnostic(r, state.prof); const sigs = signals(r, state.prof);
+  const diag = blocDiag(r); const sigs = signals(r, state.prof);
   const q = qual(r);
   app.innerHTML =
     '<div class="stack">' +
     '<section class="panel"><p class="eyebrow">Région</p><h1>' + esc(r.nom) + '</h1><p class="lede" style="margin-top:6px">' + esc(subjectLabel().charAt(0).toUpperCase() + subjectLabel().slice(1)) + ', ' + depts.length + ' départements, comparés à la France sur le même périmètre (parc territorialisé).</p>' +
-    '<div class="diag" style="margin-top:12px"><p class="lead">Lecture proposée pour la région, ' + esc(PROF_PLURAL[state.prof]) + ' tous modes : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
+    '<div class="diag" style="margin-top:12px"><p class="lead">Lecture proposée pour la région, ' + esc(diagSubject()) + ' : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
     tilesFor(r, [{ who: 'France', bloc: franceTerr }]) +
     couloirNote() + signalNote() +
+    '<section class="panel" aria-labelledby="h-rmap"><div class="panel-h"><h2 id="h-rmap">' + mLabel() + ' dans la région</h2><p class="sub">' + esc(subjectLabel()) + ' ; mêmes classes que la carte de France</p></div>' +
+    '<div class="map-wrap" id="rmap"></div><div class="legend" id="rmap-legend"></div>' +
+    '<p class="small muted" style="margin-top:8px">Chaque département de la région, cliquez pour ouvrir sa fiche. Les classes de couleur sont celles de la carte nationale : un département se compare donc à tous les autres, pas seulement à ses voisins.</p></section>' +
     '<div class="grid2">' +
     annuaireHTML(r, q, 'de la région') +
     '<section class="panel"><div class="panel-h"><h2>Départements de la région</h2></div><div class="deplist">' + depts.map(d => '<a href="' + hrefFor({ kind: 'dept', code: d.code }) + '">' + esc(d.nom) + ' (' + d.code + ')</a>').join('') + '</div></section>' +
     '</div>' +
-    '<section class="panel"><div class="panel-h"><h2>Indicateurs par département</h2><p class="sub">' + esc(subjectLabel()) + ' ; diagnostic et signaux calculés tous modes, seuils à la médiane des départements de métropole</p></div>' +
-    deptTable(depts) + '</section>' +
+    '<section class="panel"><div class="panel-h"><h2>Indicateurs par département</h2><p class="sub">' + esc(subjectLabel()) + ' ; ' + (state.couloir !== 'tous' ? 'lecture à la boîte, toutes professions' : 'diagnostic et signaux calculés tous modes, seuils à la médiane des départements de métropole') + '</p></div>' +
+    (state.couloir !== 'tous' ? couloirDeptTable(depts) : deptTable(depts)) + '</section>' +
     limitsHTML(false) +
     '</div>';
+  drawMap(document.getElementById('rmap'), document.getElementById('rmap-legend'), { maille: 'dept', only: depts.map(d => d.code), insets: false, size: [640, 480] });
 }
 function sigsHTML(sigs) {
   if (!sigs.length) return '<div class="sigs"><span class="sig ok"><span class="ic" aria-hidden="true">✓</span><span>Ni la part d’adresses publiées mortes ni la part de boîtes en information indisponible ne dépassent la médiane de métropole.</span></span></div>';
@@ -1014,25 +1167,27 @@ function deptTable(depts, hlCode) {
 function renderDept(app, d) {
   const reg = regionAgg.get(d.region);
   crumb('<a href="#/">France</a> › <a href="' + hrefFor({ kind: 'region', code: d.region }) + '">' + esc(reg.nom) + '</a> › ' + esc(d.nom));
-  const diag = diagnostic(d, state.prof); const sigs = signals(d, state.prof); const q = qual(d);
+  const diag = blocDiag(d); const sigs = signals(d, state.prof); const q = qual(d);
+  const parCouloir = state.couloir !== 'tous';
   const siblings = (byRegion.get(d.region) || []).filter(x => x.code !== d.code).sort((a, b) => a.code.localeCompare(b.code));
   app.innerHTML =
     '<div class="stack">' +
     '<section class="panel"><div class="panel-h"><div><p class="eyebrow">Département · <a href="' + hrefFor({ kind: 'region', code: d.region }) + '">' + esc(reg.nom) + '</a></p><h1>' + esc(d.nom) + ' <span class="muted" style="font-weight:400">' + d.code + '</span></h1></div><p class="sub">' + esc(subjectLabel()) + ', fenêtre du 1er février au 31 mars 2026</p></div>' +
-    '<div class="diag"><p class="lead">Lecture proposée, ' + esc(PROF_PLURAL[state.prof]) + ' tous modes : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
+    '<div class="diag"><p class="lead">Lecture proposée, ' + esc(diagSubject()) + ' : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
     tilesFor(d, [{ who: 'Région', bloc: reg }, { who: 'France', bloc: franceTerr }]) +
     couloirNote() + signalNote() +
+    (parCouloir ? annuaireHTML(d, q, 'du département') :
     '<div class="grid2">' +
     '<section class="panel"><div class="panel-h"><h2>Où porter les efforts</h2><p class="sub">' + esc(PROF_PLURAL[state.prof]) + ' tous modes ; seuils à la médiane des départements de métropole</p></div><div id="matrix"></div><p class="small muted" style="margin-top:8px">Chaque point est un département ; ceux de la région sont en couleur, ' + esc(d.nom) + ' est nommé. Les quadrants sont des propositions de lecture, pas des injonctions.</p></section>' +
     annuaireHTML(d, q, 'du département') +
-    '</div>' +
+    '</div>') +
     couloirsHTML(d) +
-    '<section class="panel"><div class="panel-h"><h2>Les six professions, tous modes</h2><p class="sub">comparaison au même périmètre pour la région et la France dans l’infobulle</p></div>' + profTable(d, reg) + '</section>' +
+    (parCouloir ? '' : '<section class="panel"><div class="panel-h"><h2>Les six professions, tous modes</h2><p class="sub">comparaison au même périmètre pour la région et la France dans l’infobulle</p></div>' + profTable(d, reg) + '</section>') +
     (siblings.length ? '<section class="panel"><div class="panel-h"><h2>Autres départements de la région</h2></div><div class="deplist">' + siblings.map(s => '<a href="' + hrefFor({ kind: 'dept', code: s.code }) + '">' + esc(s.nom) + ' (' + s.code + ')</a>').join('') + '</div></section>' : '') +
     '<section class="panel noprint"><div class="panel-h"><h2>Exporter les chiffres de ce département</h2><p class="sub">effectifs bruts, séparateur point-virgule, encodage UTF-8</p></div><div class="export-box"><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="btn-csv">Télécharger le CSV</button><button type="button" class="btn ghost" id="btn-copy">Copier le CSV</button><button type="button" class="btn ghost" id="btn-print">Imprimer la fiche (A4)</button></div><textarea id="csv-area" aria-label="Contenu CSV" readonly hidden></textarea></div></section>' +
     limitsHTML(false) +
     '</div>';
-  drawMatrix(document.getElementById('matrix'), d);
+  if (!parCouloir) drawMatrix(document.getElementById('matrix'), d);
   const csv = buildCSV(d);
   document.getElementById('btn-csv').addEventListener('click', () => {
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });

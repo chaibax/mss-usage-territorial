@@ -4,7 +4,7 @@ Site statique, sans backend, en un seul dossier. Trois écrans navigables par ad
 `#/` (France), `#/region/ARA` (région), `#/dept/74` (département). La profession et le mode d'exercice
 se transmettent dans l'adresse : `#/dept/74?p=Infirmier&m=liberal`, l'indicateur de référence avec `i=usage`
 (équipés actifs), le signal d'activité avec `s=connexion`, le couloir avec `c=hopital`
-(valeurs : `ville`, `hopital`, `pharma`, `bio`, `ms`, `nc`) ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
+(valeurs : `ville`, `hopital`, `pharma`, `bio`, `ms`, `nc`), la maille de la carte de France avec `g=region` ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
 signal émetteurs, taux de pénétration sur inscrits.
 
 ## Contenu du dossier
@@ -60,6 +60,14 @@ dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (l
   désactive le choix pénétration ou équipés actifs. Il reste disponible par mode d'exercice et pour toutes les professions.
   Le diagnostic « où porter les efforts » et la matrice restent calculés sur les émetteurs.
 
+* Lecture par profession **ou** par couloir, jamais les deux : un seul sélecteur « Lecture », avec un groupe par
+  profession (lecture au praticien) et un groupe par couloir (lecture à la boîte). Les couloirs n'étant pas ventilés par
+  profession dans la livraison, le croisement n'existe pas ; le sélecteur l'empêche au lieu de le laisser croire. En
+  lecture par couloir, les sélecteurs d'indicateur et de mode d'exercice sont désactivés, la matrice « où porter les
+  efforts » et le tableau des six professions disparaissent de la fiche département, et le tableau par département de la
+  fiche région passe en colonnes de couloir. Le bouton « ? » de la barre ouvre la fenêtre d'aide « Ce qu'est un couloir »,
+  dont la table de couverture est calculée à l'exécution (`helpHTML`).
+
 * Filtre couloir : le couloir est celui de la structure de rattachement de la boîte dans l'annuaire, pas la profession
   de son titulaire. Quand un couloir est choisi, le chiffre principal, la carte, le classement des régions et les tuiles
   passent sur la part des boîtes personnelles de ce couloir qui sont actives (émission, ou émission ou connexion selon le
@@ -67,6 +75,12 @@ dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (l
   calculables sur cette maille, faute de dénombrement des praticiens par couloir. Les sélecteurs de profession et de mode
   continuent de piloter le diagnostic, les tableaux et le reste de la page. Le regroupement des libellés livrés est la
   constante `COULOIR_GROUPES` dans `index.html`.
+
+* Cartes : la carte de France se lit au département ou à la région (commutateur « Maille »). En maille régionale, les
+  départements sont colorés par la valeur de leur région, les frontières régionales sont déduites du fond départemental
+  en ne gardant que les segments non partagés entre deux départements d'une même région (`regionOutline`), et les classes
+  de couleur sont calculées sur les régions. La fiche région porte une carte zoomée sur ses départements, aux classes de
+  la carte nationale pour rester comparable.
 
 * Masquage sous dix individus (praticiens détenteurs ou boîtes) : la cellule affiche « < 10 » et aucun taux n'est calculé.
 * Les agrégats région et France additionnent les effectifs avant de diviser.
