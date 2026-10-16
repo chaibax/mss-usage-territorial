@@ -65,8 +65,13 @@ p{margin:0}
 .tab{font-variant-numeric:tabular-nums}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
+/* ---------- bandeau bêta ---------- */
+.beta{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;background:var(--sig-mesure-bg);color:var(--ink);border-bottom:1px solid var(--hair);padding:8px 16px;font-size:.84rem;line-height:1.45}
+.beta .tagbeta{flex:none;background:var(--sig-mesure);color:#fff;border-radius:999px;padding:1px 9px;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.beta span:last-child{max-width:110ch}
+
 /* ---------- top bar ---------- */
-.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--hair)}
+.topbar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--hair)}
 .topbar-in{max-width:1180px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
 .brand{display:flex;align-items:baseline;gap:10px;flex:1 1 260px;min-width:0}
 .brand a.home{font-family:var(--serif);font-weight:600;font-size:1.05rem;color:var(--ink);text-decoration:none;white-space:nowrap}
@@ -212,6 +217,12 @@ svg{display:block;max-width:100%;height:auto;font-family:var(--sans)}
 .meter{height:8px;border-radius:4px;background:var(--seq-1);overflow:hidden;margin-top:6px}
 .meter div{height:100%;background:var(--seq-4);border-radius:4px}
 
+/* index des territoires */
+.navreg{display:grid;gap:18px 22px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.navreg .navreg-h{display:inline-block;font-weight:600;font-family:var(--serif);font-size:1rem;margin-bottom:7px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--accent)}
+.navreg .navreg-h:hover{color:var(--accent-ink)}
+.navreg .deplist a{font-size:.8rem;padding:2px 8px}
+
 /* misc */
 .info-line{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:8px;background:var(--surface-2);font-size:.9rem;color:var(--ink-2)}
 .info-line .ic{flex:none;width:18px;height:18px;border-radius:50%;background:var(--ink-2);color:var(--surface);display:grid;place-items:center;font-size:.7rem;font-weight:600;margin-top:2px}
@@ -258,6 +269,7 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
 </style>
 </head>
 <body>
+<div class="beta" role="note"><span class="tagbeta">bêta</span><span>Version de travail : chiffres calculés sur la livraison BICOEUR du 15 septembre 2026, deux anomalies connues non corrigées. Ordres de grandeur à discuter, pas des résultats consolidés ; limites détaillées en bas de page.</span></div>
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">
@@ -550,7 +562,7 @@ function diagnostic(bloc, prof) {
 function signals(bloc, prof) {
   const q = qual(bloc); const m = medians(prof); const out = [];
   if (q.mortes != null && m.mortes != null && q.mortes > m.mortes) {
-    out.push({ kind: 'annuaire', title: 'annuaire à assainir', text: fmtPct(q.mortes) + ' des adresses publiées sont sans signe de vie (' + fmtInt(q.q.pub_sans_signe_de_vie) + '), dont ' + fmtInt(q.q.pub_sans_vie_sollicitees) + ' reçoivent encore des messages professionnels.' });
+    out.push({ kind: 'annuaire', title: 'annuaire à assainir', text: fmtPct(q.mortes) + ' des adresses publiées sont sans signe de vie (' + fmtInt(q.q.pub_sans_signe_de_vie) + '), dont ' + fmtInt(q.q.pub_sans_vie_sollicitees) + (q.sollicitees == null ? '' : ', soit ' + fmtPct(q.sollicitees) + ' d’entre elles,') + ' reçoivent encore des messages professionnels.' });
   }
   if (q.mesure != null && m.mesure != null && q.mesure > m.mesure) {
     out.push({ kind: 'mesure', title: 'mesure sous-estimée', text: fmtPct(q.mesure) + ' des boîtes sont en information indisponible : la borne haute de ce territoire est sous-estimée, il n’utilise pas nécessairement moins la messagerie, on le mesure moins bien.' });
@@ -759,6 +771,19 @@ function nonTerrHTML() {
   return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>' + fmtInt(n) + ' boîtes, soit ' + fmtPct(ratio(n, tot), 0) + ' du parc, ne sont pas rattachées à un département dans cette version ; elles seront intégrées à réception de la correction. Les comparaisons département, région et France ci-dessous portent toutes sur le seul parc territorialisé.</span></div>';
 }
 
+/* Index des territoires : la région d'abord, ses départements ensuite.
+   Présent en bas de chaque écran pour que la lecture régionale ne soit jamais hors d'atteinte. */
+function navHTML() {
+  const regions = Array.from(regionAgg.values()).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  return '<section class="panel noprint" aria-labelledby="h-nav"><div class="panel-h"><h2 id="h-nav">Aller à un territoire</h2>' +
+    '<p class="sub">la fiche région donne la lecture d’ensemble et le tableau de ses départements, la fiche département le détail</p></div>' +
+    '<div class="navreg">' + regions.map(r => {
+      const depts = (byRegion.get(r.code) || []).slice().sort((a, b) => a.code.localeCompare(b.code));
+      return '<div><a class="navreg-h" href="' + hrefFor({ kind: 'region', code: r.code }) + '">' + esc(r.nom) + '</a>' +
+        '<div class="deplist">' + depts.map(d => '<a href="' + hrefFor({ kind: 'dept', code: d.code }) + '">' + esc(d.nom) + ' <span class="muted">' + d.code + '</span></a>').join('') + '</div></div>';
+    }).join('') + '</div></section>';
+}
+
 /* ---------- Accueil ---------- */
 function renderHome(app) {
   crumb('France');
@@ -815,6 +840,7 @@ function renderHome(app) {
     '<button type="button" data-maille="region" aria-pressed="' + (state.maille === 'region') + '">Régions</button></div></div></div>' +
     '<div class="map-wrap" id="map"></div><div class="legend" id="map-legend"></div><p class="small muted" style="margin-top:8px">Survolez un territoire pour ses indicateurs clés, cliquez pour ouvrir sa fiche. Les cinq départements d’outre-mer figurent en encarts. En maille régionale, les contours sont déduits du fond départemental et les classes sont calculées sur les régions.</p></section>' +
     '<section class="panel" aria-labelledby="h-reg"><div class="panel-h"><h2 id="h-reg">' + mLabel() + ' par région</h2><p class="sub">comparé à la France, même périmètre</p></div><div id="regbars"></div><p class="small muted" style="margin-top:8px">Régions triées par ' + mShort() + ', sans rang affiché : le repère est la ligne France, pas le voisin. Cliquez sur une région pour sa fiche.</p></section>' +
+    navHTML() +
     limitsHTML(false) +
     '</div>';
   drawMap(document.getElementById('map'), document.getElementById('map-legend'), { maille: state.maille });
@@ -1167,6 +1193,7 @@ function renderRegion(app, code) {
     '</div>' +
     '<section class="panel"><div class="panel-h"><h2>Indicateurs par département</h2><p class="sub">' + esc(subjectLabel()) + ' ; ' + (state.couloir !== 'tous' ? 'lecture à la boîte, toutes professions' : 'diagnostic et signaux calculés tous modes, seuils à la médiane des départements de métropole') + '</p></div>' +
     (state.couloir !== 'tous' ? couloirDeptTable(depts) : deptTable(depts)) + '</section>' +
+    navHTML() +
     limitsHTML(false) +
     '</div>';
   drawMap(document.getElementById('rmap'), document.getElementById('rmap-legend'), { maille: 'dept', only: depts.map(d => d.code), insets: false, size: [640, 480] });
@@ -1211,6 +1238,7 @@ function renderDept(app, d) {
     (parCouloir ? '' : '<section class="panel"><div class="panel-h"><h2>Les six professions, tous modes</h2><p class="sub">comparaison au même périmètre pour la région et la France dans l’infobulle</p></div>' + profTable(d, reg) + '</section>') +
     (siblings.length ? '<section class="panel"><div class="panel-h"><h2>Autres départements de la région</h2></div><div class="deplist">' + siblings.map(s => '<a href="' + hrefFor({ kind: 'dept', code: s.code }) + '">' + esc(s.nom) + ' (' + s.code + ')</a>').join('') + '</div></section>' : '') +
     '<section class="panel noprint"><div class="panel-h"><h2>Exporter les chiffres de ce département</h2><p class="sub">effectifs bruts, séparateur point-virgule, encodage UTF-8</p></div><div class="export-box"><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="btn-csv">Télécharger le CSV</button><button type="button" class="btn ghost" id="btn-copy">Copier le CSV</button><button type="button" class="btn ghost" id="btn-print">Imprimer la fiche (A4)</button></div><textarea id="csv-area" aria-label="Contenu CSV" readonly hidden></textarea></div></section>' +
+    navHTML() +
     limitsHTML(false) +
     '</div>';
   if (!parCouloir) drawMatrix(document.getElementById('matrix'), d);

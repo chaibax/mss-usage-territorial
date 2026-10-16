@@ -41,6 +41,12 @@ netlify deploy --prod --dir=site
 ou, depuis ce dossier, `netlify deploy --prod --dir=.`. Le dossier peut aussi être déposé tel quel par glisser-déposer
 dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (le `netlify.toml` publie la racine).
 
+## Repères d'interface
+
+Un bandeau « bêta » rappelle en haut de page que les chiffres portent sur une livraison non corrigée. Chaque écran se
+termine par un index « Aller à un territoire », régions en titres cliquables et départements en pastilles, pour que la
+lecture régionale reste accessible depuis n'importe quelle page.
+
 ## Vérifications rapides après redéploiement
 
 * `#/dept/74`, médecins tous modes : usage des équipés, équipement et pénétration sur inscrits s'affichent avec leurs effectifs.
