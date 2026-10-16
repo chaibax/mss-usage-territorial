@@ -3,7 +3,8 @@
 Site statique, sans backend, en un seul dossier. Trois écrans navigables par adresse partageable :
 `#/` (France), `#/region/ARA` (région), `#/dept/74` (département). La profession et le mode d'exercice
 se transmettent dans l'adresse : `#/dept/74?p=Infirmier&m=liberal`, l'indicateur de référence avec `i=usage`
-(équipés actifs), le signal d'activité avec `s=connexion` ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
+(équipés actifs), le signal d'activité avec `s=connexion`, le couloir avec `c=hopital`
+(valeurs : `ville`, `hopital`, `pharma`, `bio`, `ms`, `nc`) ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
 signal émetteurs, taux de pénétration sur inscrits.
 
 ## Contenu du dossier
@@ -58,6 +59,14 @@ dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (l
   des boîtes personnelles actives (chiffre principal, carte, histogramme des régions, tuile principale des fiches) et
   désactive le choix pénétration ou équipés actifs. Il reste disponible par mode d'exercice et pour toutes les professions.
   Le diagnostic « où porter les efforts » et la matrice restent calculés sur les émetteurs.
+
+* Filtre couloir : le couloir est celui de la structure de rattachement de la boîte dans l'annuaire, pas la profession
+  de son titulaire. Quand un couloir est choisi, le chiffre principal, la carte, le classement des régions et les tuiles
+  passent sur la part des boîtes personnelles de ce couloir qui sont actives (émission, ou émission ou connexion selon le
+  signal), sur le seul parc territorialisé et toutes professions confondues. L'équipement et la pénétration ne sont pas
+  calculables sur cette maille, faute de dénombrement des praticiens par couloir. Les sélecteurs de profession et de mode
+  continuent de piloter le diagnostic, les tableaux et le reste de la page. Le regroupement des libellés livrés est la
+  constante `COULOIR_GROUPES` dans `index.html`.
 
 * Masquage sous dix individus (praticiens détenteurs ou boîtes) : la cellule affiche « < 10 » et aucun taux n'est calculé.
 * Les agrégats région et France additionnent les effectifs avant de diviser.
