@@ -68,7 +68,18 @@ p{margin:0}
 /* ---------- bandeau bêta ---------- */
 .beta{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;background:var(--sig-mesure-bg);color:var(--ink);border-bottom:1px solid var(--hair);padding:8px 16px;font-size:.84rem;line-height:1.45}
 .beta .tagbeta{flex:none;background:var(--sig-mesure);color:#fff;border-radius:999px;padding:1px 9px;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
-.beta span:last-child{max-width:110ch}
+.beta span:nth-child(2){max-width:110ch;flex:1 1 300px}
+.beta a.fb{flex:none;background:var(--accent);color:#fff;border-radius:6px;padding:4px 12px;font-weight:500;text-decoration:none;white-space:nowrap}
+.beta a.fb:hover,.beta a.fb:focus-visible{filter:brightness(1.1)}
+.defs{border:2px solid var(--accent);border-radius:10px;padding:14px 18px;background:var(--surface)}
+.defs h2{margin:0 0 8px;font-size:1.05rem}
+.defs dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 24px;margin:0}
+.defs dt{font-weight:600;font-size:1rem}
+.defs dd{margin:2px 0 0;color:var(--ink-2);font-size:.92rem}
+.defs p{margin:10px 0 0;font-size:.9rem;color:var(--ink-2)}
+.maphint{display:flex;align-items:center;gap:10px;background:var(--accent);color:#fff;border-radius:8px;padding:9px 14px;margin:0 0 10px;font-weight:500}
+.maphint .ic{font-size:1.2rem;line-height:1}
+
 
 /* ---------- top bar ---------- */
 .topbar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--hair)}
@@ -163,7 +174,7 @@ svg{display:block;max-width:100%;height:auto;font-family:var(--sans)}
 .map path.dep{stroke:var(--surface);stroke-width:.7;cursor:pointer;transition:opacity .12s}
 .map.maille-region path.dep{stroke-width:.3;stroke:var(--surface);opacity:.92}
 .map .regborders path{stroke:var(--ink);stroke-width:1.2;opacity:.75;fill:none}
-.map path.dep:hover,.map path.dep:focus-visible{stroke:var(--ink);stroke-width:1.4;outline:none}
+.map path.dep:hover,.map path.dep:focus-visible{stroke:var(--ink);stroke-width:2;outline:none;filter:brightness(1.08)}
 .map path.dep.dim{opacity:.55}
 .map .inset-lab{font-size:11px;fill:var(--muted)}
 .map .inset-box{fill:none;stroke:var(--hair);stroke-width:1}
@@ -316,7 +327,7 @@ th[aria-sort="ascending"] button.sort::after{content:" ▲"} th[aria-sort="desce
 </style>
 </head>
 <body>
-<div class="beta" role="note"><span class="tagbeta">bêta</span><span>Ce tableau de bord est encore en construction : il évolue régulièrement et ses indicateurs continuent d’être améliorés.</span></div>
+<div class="beta" role="note"><span class="tagbeta">bêta</span><span>Ce tableau de bord est encore en construction : il évolue régulièrement et ses indicateurs continuent d’être améliorés.</span><a class="fb" href="mailto:chaib.martinez@sante.gouv.fr?subject=Retour%20sur%20le%20tableau%20de%20bord%20MSSant%C3%A9">Faire un retour sur cet outil</a></div>
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">
@@ -591,9 +602,6 @@ function signals(bloc, prof) {
   if (q.mortes != null && m.mortes != null && q.mortes > m.mortes) {
     out.push({ kind: 'annuaire', title: 'annuaire à assainir', text: fmtPct(q.mortes) + ' des adresses publiées sont sans signe de vie (' + fmtInt(q.q.pub_sans_signe_de_vie) + '), dont ' + fmtInt(q.q.pub_sans_vie_sollicitees) + (q.sollicitees == null ? '' : ', soit ' + fmtPct(q.sollicitees) + ' d’entre elles,') + ' reçoivent encore des messages professionnels.' });
   }
-  if (q.mesure != null && m.mesure != null && q.mesure > m.mesure) {
-    out.push({ kind: 'mesure', title: 'mesure sous-estimée', text: fmtPct(q.mesure) + ' des boîtes sont sans information de connexion : la borne haute de ce territoire est sous-estimée, il n’utilise pas nécessairement moins la messagerie, on le mesure moins bien.' });
-  }
   return out;
 }
 
@@ -769,7 +777,7 @@ function couloirNote() {
 }
 function signalNote() {
   if (state.signal !== 'connexion') return '';
-  return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Signal connexion : une boîte personnelle est comptée active si elle a émis ou si elle s’est connectée depuis le début de la fenêtre, relèves automatiques comprises. La connexion n’est connue qu’à la boîte, pas au praticien : la couverture et l’usage des équipés ne se calculent pas sur ce signal, l’indicateur mis en avant est la part des boîtes actives. Les boîtes sans information de connexion comptent comme inactives, ce qui sous-estime ce taux là où la mesure est dégradée.</span></div>';
+  return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Signal connexion : une boîte personnelle est comptée active si elle a émis ou si elle s’est connectée depuis le début de la fenêtre, relèves automatiques comprises. La connexion n’est connue qu’à la boîte, pas au praticien : la couverture et l’usage des équipés ne se calculent pas sur ce signal, l’indicateur mis en avant est la part des boîtes actives.</span></div>';
 }
 function fallbackNote() {
   if (state.couloir !== 'tous' || state.signal === 'connexion') return '';
@@ -827,7 +835,7 @@ function renderMentions() {
     '<b>' + esc(META.source) + '.</b> Dernière fenêtre : ' + esc(winLabel(META.derniere)) + '. Fenêtre affichée : ' + esc(winLabel()) + '. ' +
     'Une fenêtre couvre deux mois ; les fenêtres se chevauchent et ne s’additionnent pas. ' +
     'Les effectifs inférieurs à ' + SEUIL + ' sont masqués (« < ' + SEUIL + ' ») et aucun taux n’est calculé. BAL : boîte aux lettres MSSanté (messagerie sécurisée de santé). ' +
-    '<a href="#/methode">Méthode et limites</a>.';
+    '<a href="#/methode">Méthode et limites</a>. <a href="mailto:chaib.martinez@sante.gouv.fr?subject=Retour%20sur%20le%20tableau%20de%20bord%20MSSant%C3%A9">Faire un retour sur cet outil</a>.';
 }
 function crumb(html) { document.getElementById('crumb').innerHTML = html; }
 function profLabel() { return PROF_PLURAL[state.prof]; }
@@ -855,8 +863,7 @@ function nonTerrHTML() {
   const q4 = w.q4.PER || {};
   const totQ4 = Object.values(q4).reduce((a, b) => a + b, 0);
   const sansCx = (q4.absente || 0) + (q4.sentinelle || 0);
-  return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span><b>' + fmtInt(nr) + ' BAL personnelles</b>, soit ' + fmtPct(ratio(nr, totPer)) + ' du parc, ne sont rattachées à aucun département (' + esc(winLabel()) + ') : elles comptent dans les chiffres France mais dans aucun territoire.</span></div>' +
-    '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span><b>' + fmtPct(ratio(sansCx, totQ4)) + ' des BAL personnelles</b> (' + fmtInt(sansCx) + ' sur ' + fmtInt(totQ4) + ') sont sans information de connexion : leur activité n’est mesurée que sur l’envoi de messages, ce qui sous-estime le taux d’activité.</span></div>';
+  return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span><b>' + fmtInt(nr) + ' BAL personnelles</b>, soit ' + fmtPct(ratio(nr, totPer)) + ' du parc, ne sont rattachées à aucun département (' + esc(winLabel()) + ') : elles comptent dans les chiffres France mais dans aucun territoire.</span></div>';
 }
 
 /* Index des territoires : la région d'abord, ses départements ensuite.
@@ -906,6 +913,7 @@ function renderHome(app) {
     : (state.mode === 'tous' && i.penetration != null ? kpi(fmtPct(i.penetration), 'couverture en émetteurs (' + fmtInt(i.ins) + ' praticiens du territoire)') : kpi(fmtInt(i.n.praticiens_detenteurs), 'praticiens détenteurs d’une boîte'));
   app.innerHTML =
     '<div class="stack">' +
+    defsHTML() +
     nationalBandHTML() +
     nonTerrHTML() +
     '<section class="panel" aria-labelledby="h-nat"><div class="panel-h"><div><p class="eyebrow">France entière, parc complet</p><h1 id="h-nat">Usage réel de la messagerie sécurisée de santé, ' + esc(subjectLabel()) + '</h1></div><p class="sub">Fenêtre ' + esc(winLabel()) + '</p></div>' +
@@ -918,7 +926,7 @@ function renderHome(app) {
     kpi(fmtRange(i.plancher, i.plafond), 'boîtes actives, du plancher (émission) au plafond (émission ou connexion)')) +
     '</div></div>' +
     (sigCl ? '<p class="lede small muted" style="margin-top:14px">Le couloir décrit l’activité de la structure à laquelle la boîte est rattachée dans l’annuaire MSSanté, selon la nomenclature des couloirs du Ségur du numérique en santé. Il ne dit rien de la profession du titulaire de la boîte : un médecin hospitalier et une secrétaire du même établissement relèvent du même couloir. La lecture est donc une lecture du parc de boîtes, utile pour suivre un déploiement par type de structure.</p>' :
-    sigCx ? '<p class="lede small muted" style="margin-top:14px">Le signal connexion compte une boîte comme active dès qu’elle a émis ou qu’elle a été consultée depuis le début de la fenêtre, relèves automatiques par un logiciel comprises : c’est la borne haute de l’activité. Il n’existe qu’à la boîte, pas au praticien : la couverture et l’usage des équipés ne se calculent pas sur ce signal, d’où le sélecteur d’indicateur inactif. Les boîtes sans information de connexion comptent comme inactives, ce qui sous-estime ce taux là où la mesure est dégradée. Pour une lecture par praticien, revenir au signal émetteurs.</p>' :
+    sigCx ? '<p class="lede small muted" style="margin-top:14px">Le signal connexion compte une boîte comme active dès qu’elle a émis ou qu’elle a été consultée depuis le début de la fenêtre, relèves automatiques par un logiciel comprises : c’est la borne haute de l’activité. Il n’existe qu’à la boîte, pas au praticien : la couverture et l’usage des équipés ne se calculent pas sur ce signal, d’où le sélecteur d’indicateur inactif. Pour une lecture par praticien, revenir au signal émetteurs.</p>' :
     '<p class="lede small muted" style="margin-top:14px">La couverture en émetteurs rapporte les émetteurs à l’ensemble des praticiens du territoire, équipés ou non, par département d’inscription ; elle n’est calculable que pour les médecins, les chirurgiens-dentistes et les masseurs-kinésithérapeutes. L’usage des équipés la complète : parmi ceux qui ont une boîte, combien s’en servent. Les praticiens France sont dédoublonnés ; additionner les modes d’exercice d’un territoire peut compter deux fois un praticien.</p>') +
     '</section>' +
     couloirNote() +
@@ -928,7 +936,8 @@ function renderHome(app) {
     '<div class="ctrl"><span class="sub">Maille</span><div class="seg" id="seg-maille">' +
     '<button type="button" data-maille="dept" aria-pressed="' + (state.maille === 'dept') + '">Départements</button>' +
     '<button type="button" data-maille="region" aria-pressed="' + (state.maille === 'region') + '">Régions</button></div></div></div></div>' +
-    '<div class="map-wrap" id="map"></div><div class="legend" id="map-legend"></div><p class="small muted" style="margin-top:8px">Survolez un territoire pour ses indicateurs clés, cliquez pour ouvrir sa fiche. Les cinq départements d’outre-mer figurent en encarts. En maille régionale, les contours sont déduits du fond départemental et les classes sont calculées sur les régions.</p></section>' +
+    '<p class="maphint"><span class="ic" aria-hidden="true">&#128070;</span><span>Cliquez sur ' + (state.maille === 'region' ? 'une région' : 'un département') + ' pour l’ouvrir : fiche détaillée, courbes et établissements de santé.</span></p>' +
+    '<div class="map-wrap" id="map"></div><div class="legend" id="map-legend"></div><p class="small muted" style="margin-top:8px">Survolez un territoire pour ses indicateurs clés. Les cinq départements d’outre-mer figurent en encarts. En maille régionale, les contours sont déduits du fond départemental et les classes sont calculées sur les régions.</p></section>' +
     '<section class="panel" aria-labelledby="h-reg"><div class="panel-h"><h2 id="h-reg">' + mLabel() + ' par région</h2><p class="sub">comparé à la France, même périmètre</p></div><div id="regbars"></div><p class="small muted" style="margin-top:8px">Régions triées par ' + mShort() + ', sans rang affiché : le repère est la ligne France, pas le voisin. Cliquez sur une région pour sa fiche.</p></section>' +
     navHTML() +
     limitsHTML(false) +
@@ -1115,7 +1124,7 @@ function drawMap(container, legendEl, opts) {
       row('Usage des équipés' + (state.mode !== 'tous' ? ', ' + MODE_LABEL[state.mode] : ''), i.masked ? '< ' + SEUIL : fmtPct(i.usage) + ' (' + fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ')') +
       row('Boîtes actives, émission ou connexion', i.masked ? '< ' + SEUIL : fmtPct(i.plafond)) +
       row('Couverture en titulaires', it.equipement == null ? 'n. d.' : fmtPct(it.equipement))) +
-      '<span style="opacity:.75">Ouvrir la fiche</span>';
+      '<span style="display:block;margin-top:6px;font-weight:600">Cliquer pour ouvrir la fiche &#8594;</span>';
   }
   function ariaFor(code) {
     const u = units.get(unitCode(code));
@@ -1391,7 +1400,7 @@ function annuaireHTML(bloc, q, of) {
     '<div class="box"><span class="v tab">' + (q.mortes == null ? 'n. d.' : fmtPct(q.mortes)) + '</span><span class="l">adresses publiées sans signe de vie</span><span class="p">' + fmtInt(Q.pub_sans_signe_de_vie) + ' adresses publiées et inactives sur la fenêtre</span><div class="meter" aria-hidden="true"><div style="width:' + Math.round((q.mortes || 0) * 100) + '%"></div></div></div>' +
     '<div class="box"><span class="v tab">' + (q.sollicitees == null ? 'n. d.' : fmtPct(q.sollicitees)) + '</span><span class="l">de ces adresses reçoivent encore des messages</span><span class="p">' + (Q.pub_sans_vie_sollicitees == null ? 'mesure disponible à partir de la fenêtre ' + esc(winLabel(META.fenetre_e1)) : fmtInt(Q.pub_sans_vie_sollicitees) + ' adresses sollicitées') + '</span><div class="meter" aria-hidden="true"><div style="width:' + Math.round((q.sollicitees || 0) * 100) + '%"></div></div></div>' +
     '</div>' +
-    '<div class="info-line" style="margin-top:12px"><span class="ic" aria-hidden="true">i</span><span><b>Qualité de la mesure : ' + (q.mesure == null ? 'n. d.' : fmtPct(q.mesure)) + '</b> des boîtes (' + fmtInt(Q.bal_info_indisponible) + ') sont sans information de connexion exploitable. Plus cette part est élevée, plus la borne haute de l’activité est sous-estimée. Cette colonne doit accompagner toute comparaison entre territoires.</span></div>' +
+    '<div class="info-line" style="margin-top:12px"><span class="ic" aria-hidden="true">i</span><span><b>Qualité de la mesure : ' + (q.mesure == null ? 'n. d.' : fmtPct(q.mesure)) + '</b> des boîtes (' + fmtInt(Q.bal_info_indisponible) + ') sont sans information de connexion exploitable.</span></div>' +
     '</section>';
 }
 
@@ -1518,11 +1527,9 @@ function serie(kind, code, fn) {
 const fEmission = (prof, mode) => b => { const n = b.professions[prof][mode]; return rateObj(n.bal_actives_plancher, n.total_bal_per); };
 const fActivite = (prof, mode) => b => { const n = b.professions[prof][mode]; return rateObj(n.bal_actives_plafond, n.total_bal_per); };
 const fMortes = b => rateObj(b.qualite.pub_sans_signe_de_vie, b.qualite.bal_publiees);
-function annotationsByFin() {
-  const m = new Map();
-  (META.annotations || []).forEach(a => { if (!m.has(a.fin)) m.set(a.fin, []); m.get(a.fin).push(a); });
-  return m;
-}
+/* Les courbes ne portent plus d'annotation (remontées partielles, été) : choix éditorial du 14/12/2026,
+   on n'explique pas les chiffres bas. Le détail reste sur la page Méthode et limites. */
+function annotationsByFin() { return new Map(); }
 function ptText(p, fmt) {
   if (p.v == null) return p.den != null && p.den < SEUIL ? '< ' + SEUIL : 'n. d.';
   if (fmt === 'int') return fmtInt(p.v) + (p.den != null ? ' sur ' + fmtInt(p.den) + ' (' + fmtPct(ratio(p.v, p.den)) + ')' : '');
@@ -1614,6 +1621,7 @@ function lastFirst(pts) {
   return { last, first, delta: last.v != null && first.v != null ? last.v - first.v : null };
 }
 function deltaPts(d) { return d == null ? 'n. d.' : fmtPts(d); }
+function deltaPct(a, b) { if (a == null || b == null || !b) return ''; const d = (a - b) / b; return ' (' + (d > 0 ? '+' : d < 0 ? '−' : '') + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(Math.abs(d) * 100) + ' %)'; }
 function deltaInt(a, b) { if (a == null || b == null) return 'n. d.'; const d = a - b; return (d > 0 ? '+' : d < 0 ? '−' : '') + fmtInt(Math.abs(d)); }
 
 /* Évolution du taux d'émission depuis la première fenêtre, pour la sélection profession × mode */
@@ -1671,6 +1679,13 @@ function bandPraticiens(f) {
   const n = blocOf('france', 'FR', f).professions[b.prof][b.mode];
   return { em: n.praticiens_emetteurs, den: n.praticiens_detenteurs, src: 'T1N' };
 }
+function defsHTML() {
+  return '<section class="defs" aria-labelledby="h-defs"><h2 id="h-defs">À lire d’abord : émettrice ou active ?</h2><dl>' +
+    '<div><dt>BAL émettrice</dt><dd>La boîte a <b>envoyé au moins un message</b> pendant la fenêtre de deux mois. C’est la preuve d’usage la plus sûre.</dd></div>' +
+    '<div><dt>BAL active</dt><dd>La boîte a <b>envoyé un message ou s’est connectée</b> (consultation, y compris relève automatique par un logiciel) depuis le début de la fenêtre.</dd></div>' +
+    '<div><dt>Praticien émetteur</dt><dd>Un professionnel dont au moins une boîte personnelle a envoyé un message sur la fenêtre, compté une seule fois.</dd></div>' +
+    '</dl><p>Toute BAL émettrice est active, l’inverse n’est pas vrai : le taux d’activité est donc toujours au-dessus du taux d’émission. Le « taux d’émission » est la part des BAL émettrices, le « taux d’activité » la part des BAL actives.</p></section>';
+}
 function nationalBandHTML() {
   const sb = bandSel();
   const t = f => blocOf('france', 'FR', f).professions[sb.prof][sb.mode];
@@ -1684,12 +1699,12 @@ function nationalBandHTML() {
   const subj = bandSubject();
   return '<section class="panel" aria-labelledby="h-band"><div class="panel-h"><div><p class="eyebrow">France entière, ' + esc(subj) + '</p><h2 id="h-band">L’usage réel en ' + esc(winLabel()) + '</h2></div><p class="sub">BAL personnelles ; écarts ' + since + '</p></div>' +
     '<div class="band4">' +
-    box(fmtInt(b.total_bal_per), 'BAL personnelles au parc', deltaInt(b.total_bal_per, a.total_bal_per) + ' ' + since) +
-    box(pct(b.bal_actives_plancher, b.total_bal_per), 'taux d’émission (' + fmtInt(b.bal_actives_plancher) + ' sur ' + fmtInt(b.total_bal_per) + ')', dpts('bal_actives_plancher') + ' ' + since) +
-    box(pct(b.bal_actives_plafond, b.total_bal_per), 'taux d’activité (' + fmtInt(b.bal_actives_plafond) + ' sur ' + fmtInt(b.total_bal_per) + ')', dpts('bal_actives_plafond') + ' ' + since) +
-    box(fmtInt(pb.em), 'praticiens émetteurs, dédoublonnés (sur ' + fmtInt(pb.den) + ' titulaires d’une BAL, ' + pct(pb.em, pb.den) + ')', deltaInt(pb.em, pa.em) + ' ' + since) +
+    box(fmtInt(b.total_bal_per), 'BAL personnelles au parc', deltaInt(b.total_bal_per, a.total_bal_per) + deltaPct(b.total_bal_per, a.total_bal_per) + ' ' + since) +
+    box(pct(b.bal_actives_plancher, b.total_bal_per), 'BAL émettrices (' + fmtInt(b.bal_actives_plancher) + ' sur ' + fmtInt(b.total_bal_per) + ')', 'BAL émettrices ' + deltaInt(b.bal_actives_plancher, a.bal_actives_plancher) + deltaPct(b.bal_actives_plancher, a.bal_actives_plancher) + ' ; taux ' + dpts('bal_actives_plancher') + ' ' + since) +
+    box(pct(b.bal_actives_plafond, b.total_bal_per), 'BAL actives (' + fmtInt(b.bal_actives_plafond) + ' sur ' + fmtInt(b.total_bal_per) + ')', 'BAL actives ' + deltaInt(b.bal_actives_plafond, a.bal_actives_plafond) + deltaPct(b.bal_actives_plafond, a.bal_actives_plafond) + ' ; taux ' + dpts('bal_actives_plafond') + ' ' + since) +
+    box(fmtInt(pb.em), 'praticiens émetteurs, dédoublonnés (sur ' + fmtInt(pb.den) + ' titulaires d’une BAL, ' + pct(pb.em, pb.den) + ')', deltaInt(pb.em, pa.em) + deltaPct(pb.em, pa.em) + ' ' + since) +
     '</div>' +
-    '<p class="small muted" style="margin-top:10px">Le bandeau et les deux premières courbes suivent la profession et le mode choisis en haut de page' + (state.couloir !== 'tous' ? ' (en lecture par couloir, ils restent sur toutes professions)' : '') + '. Le taux d’émission est l’indicateur de tendance : il se mesure de la même façon chez tous les opérateurs qui remontent leurs échanges. Le taux d’activité est l’indicateur de niveau : il dépend de la transmission des connexions par l’opérateur.</p>' +
+    '<p class="small muted" style="margin-top:10px">Le bandeau et les deux premières courbes suivent la profession et le mode choisis en haut de page' + (state.couloir !== 'tous' ? ' (en lecture par couloir, ils restent sur toutes professions)' : '') + '.</p>' +
     '</section>' +
     '<div class="grid3">' +
     '<section class="panel"><div class="panel-h"><h3>Taux d’émission et d’activité</h3><p class="sub">BAL personnelles, France, ' + esc(subj) + '</p></div><div id="ch-taux"></div></section>' +
@@ -1736,6 +1751,8 @@ const ALERTE = {
 };
 function alerteTexte(a) { return ALERTE[a.code].texte.replace('{X}', fmtPct(a.part, 0)); }
 function pills(alertes) {
+  return ''; /* pastilles retirées le 14/12/2026 : pas d'explication des chiffres bas */
+  // eslint-disable-next-line no-unreachable
   return (alertes || []).map(a => '<span class="pill ' + a.code + '" title="' + esc(alerteTexte(a)) + '" tabindex="0" aria-label="' + esc(alerteTexte(a)) + '"><span aria-hidden="true">!</span>' + esc(ALERTE[a.code].label) + (a.code === 'connexions' ? ' (' + fmtPct(a.part, 0) + ')' : '') + '</span>').join(' ');
 }
 function finessLabel(e) { return e.finess ? 'FINESS ' + esc(e.finess) + (e.type_id ? ' (' + esc(e.type_id) + ')' : '') : 'identifiant non renseigné'; }
@@ -1792,9 +1809,9 @@ function fillTop(scope, code, deptFilter) {
     '<p class="small" style="margin:4px 0 8px;max-width:90ch">Ces établissements ont le plus de boîtes sans signe d’utilisation qui reçoivent pourtant des messages. Une vérification de leurs adresses publiées aurait l’effet le plus direct pour les correspondants.</p>' +
     topTable(t.annuaire, 'annuaire') +
     '<h3 style="margin-top:20px">Usage : boîtes personnelles qui ne servent pas</h3>' +
-    '<p class="small" style="margin:4px 0 8px;max-width:90ch">Établissements d’au moins ' + TOP.seuil_bal_per + ' BAL personnelles, classés par ' + crit + '. Ces établissements ont la plus forte part de boîtes personnelles sans signe d’utilisation sur la fenêtre. Les établissements dont l’opérateur ne transmet pas la mesure portent une pastille : leur inactivité apparente peut venir d’un défaut de données.</p>' +
+    '<p class="small" style="margin:4px 0 8px;max-width:90ch">Établissements d’au moins ' + TOP.seuil_bal_per + ' BAL personnelles, classés par ' + crit + '. Ces établissements ont la plus forte part de boîtes personnelles sans signe d’utilisation sur la fenêtre.</p>' +
     topTable(t.usage, 'usage') +
-    (t.mesure_absente && t.mesure_absente.length ? '<div class="callout"><b>Mesure non disponible</b> : ' + t.mesure_absente.map(r => '<a href="' + etabHref(r.cle) + '">' + esc(r.nom) + '</a> ' + pills(r.alertes)).join(', ') + '. Ces établissements sont exclus des classements.</div>' : '') +
+    (false && t.mesure_absente && t.mesure_absente.length ? '<div class="callout"><b>Mesure non disponible</b> : ' + t.mesure_absente.map(r => '<a href="' + etabHref(r.cle) + '">' + esc(r.nom) + '</a> ' + pills(r.alertes)).join(', ') + '. Ces établissements sont exclus des classements.</div>' : '') +
     '<p class="small muted" style="margin-top:10px">Évolution du taux d’activité des BAL personnelles depuis ' + esc(winLabel(META.fins_e2[0])) + ', en points. Les regroupements d’établissements de moins de 5 BAL personnelles n’ont pas de fiche et ne sont pas classés.</p>';
 }
 
@@ -1934,7 +1951,7 @@ function renderEtab(app, cle) {
       '<dt>Région</dt><dd><a href="' + hrefFor({ kind: 'region', code: reg }) + '">' + esc(META.regions[reg]) + '</a></dd>' +
       '<dt>Opérateur principal</dt><dd>' + esc(e.op || 'non renseigné') + '</dd><dt>Nombre d’opérateurs</dt><dd>' + fmtInt(e.nbop) + '</dd></dl>' +
       (e.type_id === 'EJ' ? '<div class="info-line" style="margin-top:12px"><span class="ic" aria-hidden="true">i</span><span>Cet identifiant regroupe plusieurs sites ; le détail par site n’est pas disponible dans les données.</span></div>' : '') +
-      (e.alertes.length ? '<div class="sigs" style="margin-top:12px">' + e.alertes.map(a => '<span class="sig mesure"><span class="ic" aria-hidden="true">!</span><span><b>' + esc(ALERTE[a.code].label) + '</b> : ' + esc(alerteTexte(a)) + '</span></span>').join('') + '</div>' : '') +
+      (false && e.alertes.length ? '<div class="sigs" style="margin-top:12px">' + e.alertes.map(a => '<span class="sig mesure"><span class="ic" aria-hidden="true">!</span><span><b>' + esc(ALERTE[a.code].label) + '</b> : ' + esc(alerteTexte(a)) + '</span></span>').join('') + '</div>' : '') +
       '</section>' +
       '<section class="panel"><div class="panel-h"><h2>BAL par type</h2><p class="sub">photo de la fenêtre ' + esc(winLabel(META.fenetre_e1)) + '</p></div>' + tbl + '</section>' +
       '<div class="grid2">' +
@@ -2033,7 +2050,7 @@ function renderMethode(app) {
     '<section class="panel"><h2>Limites</h2><ol style="margin:10px 0 0;padding-left:20px;display:grid;gap:6px;max-width:90ch">' + META.limites.map(l => '<li>' + esc(l) + '</li>').join('') + '</ol></section>' +
     '<section class="panel"><h2>Établissements à cibler en priorité</h2><div style="display:grid;gap:8px;margin-top:10px;max-width:90ch">' +
     '<p><b>Liste « annuaire »</b> : établissements classés par nombre de BAL inactives qui reçoivent encore des messages (somme des trois types de BAL), puis par nombre de messages reçus par ces BAL.</p>' +
-    '<p><b>Liste « usage »</b> : établissements d’au moins ' + META.config.seuil_bal_per_top_usage + ' BAL personnelles, classés par ' + (META.config.critere_top_usage === 'non_emission' ? 'part de BAL personnelles sans aucun envoi' : 'part de BAL personnelles inactives') + ', puis par nombre d’inactives. ' + (META.config.classer_mesure_absente ? 'Les établissements dont l’opérateur est muet ou partiel restent classés, avec une pastille d’alerte.' : 'Les établissements dont l’opérateur est muet ou partiel sont exclus des classements.') + '</p>' +
+    '<p><b>Liste « usage »</b> : établissements d’au moins ' + META.config.seuil_bal_per_top_usage + ' BAL personnelles, classés par ' + (META.config.critere_top_usage === 'non_emission' ? 'part de BAL personnelles sans aucun envoi' : 'part de BAL personnelles inactives') + ', puis par nombre d’inactives. ' + (META.config.classer_mesure_absente ? 'Les établissements dont l’opérateur est muet ou partiel restent classés, sans mention particulière sur les pages du tableau de bord.' : 'Les établissements dont l’opérateur est muet ou partiel sont exclus des classements.') + '</p>' +
     '<p>Les BAL personnelles des établissements de moins de 5 BAL personnelles sont regroupées par département : elles entrent dans les totaux mais n’ont ni fiche ni rang. ' + fmtInt(META.etablissements.cles_e2_hors_e1) + ' structures présentes dans les séries mais absentes de la dernière photo (toutes leurs BAL ont été supprimées) entrent dans les totaux, sans fiche.</p></div></section>' +
     '<section class="panel"><h2>Contrôles de cohérence</h2><p style="margin-top:8px">' + ok + ' contrôles sur ' + META.controles.length + ' passés à la construction des données : totaux de BAL personnelles identiques entre les tables pour chaque fenêtre, total des BAL et BAL actives conformes au contrôle de volume de l’ANS, détail par établissement égal au couloir Hôpital, liste de référence égale aux inactives du point zéro.</p></section>' +
     '</div>';
