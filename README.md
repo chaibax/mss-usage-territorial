@@ -6,40 +6,58 @@ se transmettent dans l'adresse : `#/dept/74?p=Infirmier&m=liberal`, l'indicateur
 (équipés actifs), le signal d'activité avec `s=connexion`, le couloir avec `c=hopital`
 (valeurs : `ville`, `hopital`, `pharma`, `bio`, `ms`, `nc`), la maille de la carte de France avec `g=region`,
 le type de boîte avec `b=org` (en lecture par couloir seulement) ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
-signal émetteurs, taux de pénétration sur inscrits.
+signal émetteurs, couverture en émetteurs, dernière fenêtre.
 
-## Contenu du dossier
+Depuis la livraison n°4 (ANS, BICOEUR, reçue le 14/12/2026), le site suit l'usage **par fenêtre de deux mois** depuis
+janvier 2026 (paramètre `f=2026M08` dans l'adresse, défaut : dernière fenêtre) et donne le **détail par établissement
+de santé** du couloir Hôpital. Routes supplémentaires : `#/etab/<cle_structure>` (fiche établissement) et `#/methode`
+(méthode et limites). Sur l'accueil, `k=` choisit l'indicateur de la carte (`emission`, `activite`, `evol`, `mortes`).
+
+## Contenu du dépôt
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Page unique, CSS et JavaScript inclus. Ne lit que la structure du JSON, jamais des valeurs codées en dur. |
-| `dashboard_data.json` | Jeu de données consolidé produit par `build_dashboard_data.py` (seule source de vérité). |
-| `departements.geojson` | Contours simplifiés des 96 départements de métropole (dépôt public gregoiredavid/france-geojson) et des cinq départements d'outre-mer, ajoutés depuis le même dépôt et simplifiés. |
-| `netlify.toml` | Configuration de déploiement minimale. |
+| `site/index.html` | Page unique, CSS et JavaScript inclus. Ne calcule que des taux à partir des effectifs des JSON. |
+| `site/data/*.json` | Données produites par `scripts/build_data.py` (seule source de vérité). |
+| `site/data/etablissements/<REGION>.json` | Détail par établissement, chargé à la demande (fiches région, département, établissement). |
+| `site/departements.geojson` | Contours des départements (métropole et cinq DROM). |
+| `scripts/build_data.py` | Lit les CSV d'une livraison, contrôle, agrège et écrit les JSON. |
+| `scripts/test_acceptance.py` | Contrôles d'acceptation de la livraison n°4 (brief § 5), vérifiés sur les JSON. |
+| `config.json` | Paramètres : seuil et critère du top 10 « usage », règles de qualité de la mesure, source, date de livraison. |
 
-La bibliothèque D3 (version 7.9.0) est chargée depuis cdnjs en version épinglée. Aucun stockage navigateur.
+D3 7.9.0 est chargé depuis cdnjs en version épinglée. Aucun stockage navigateur.
 
-## Régénérer le JSON à réception des données corrigées
+## Régénérer les données à chaque livraison
 
-1. Déposer les fichiers livrés par BICOEUR (`T1_1.csv`, `T1_2.csv`, `T2_1.csv`, `T2_2.csv`, `T3_1.csv`, `T3_2.csv`, `T3_3.csv`, `T4.csv`, séparateur point-virgule, UTF-8) dans un dossier.
-2. Dans `build_dashboard_data.py`, ajuster la constante `SRC` (dossier des CSV) et le chemin de sortie `out`.
-3. Lancer `python3 build_dashboard_data.py` (nécessite pandas). Le script affiche les totaux de contrôle : nombre de départements, BAL territorialisées, blocs FLXREF et NR.
-4. Copier le `dashboard_data.json` produit dans ce dossier, à la place de l'ancien.
+1. Déposer les fichiers livrés dans un dossier : `T1`, `T1N`, `T1I`, `T2`, `T3`, `T4`, `T5`, `E1`, `E2`, `E3`, `Q1`, `Q3`,
+   `Q4` (obligatoires), `Q2`, `E4`, `D` (facultatifs, peuvent être vides) et le contrôle de volume Excel dont le nom
+   contient `Controle_de_volumes`. Les noms peuvent porter un préfixe (`7198352f-E1.csv`) : chaque fichier est repéré
+   par son suffixe exact.
+2. Mettre à jour `date_livraison` dans `config.json`.
+3. Lancer (Python 3, pandas, openpyxl) :
 
-Rien d'autre n'a à changer : la ligne d'information sur les boîtes non territorialisées, le taux de couverture
-en pied de page et le bandeau de limites sont calculés ou lus depuis le JSON (`meta.limites`, `non_territorialise`).
-Si le bloc FLXREF disparaît après correction, la ligne d'information disparaît d'elle-même.
+   ```
+   python3 scripts/build_data.py --csv-dir <dossier> --out site/data
+   ```
+
+   Le script s'arrête (code de sortie non nul) si un fichier obligatoire manque ou si un contrôle de cohérence échoue :
+   totaux de BAL personnelles identiques entre T1, T1N, T1I, T3, T4, Q3, Q4 et le contrôle 0.7 pour chaque fenêtre,
+   total des BAL et BAL actives conformes au contrôle 0.7, E1 = T4 couloir Hôpital, E3 = inactives E1 au point zéro.
+4. Pour la livraison n°4 seulement : `python3 scripts/test_acceptance.py site/data` (19 contrôles d'acceptation).
+
+Les nouvelles fenêtres (2026M11, 2026M12…) et les lignes E3 postérieures au point zéro sont prises en compte sans
+modifier le site : la dernière fenêtre, le point zéro et la fenêtre de E1 sont lus dans `meta.json`.
 
 ## Déployer
 
-Avec l'interface en ligne de commande Netlify :
+Toujours d'abord en prévisualisation, puis en production après validation du commanditaire :
 
 ```
-netlify deploy --prod --dir=site
+netlify deploy --dir=site          # prévisualisation, donne une adresse provisoire
+netlify deploy --prod --dir=site   # production
 ```
 
-ou, depuis ce dossier, `netlify deploy --prod --dir=.`. Le dossier peut aussi être déposé tel quel par glisser-déposer
-dans l'interface Netlify, ou versionné dans un dépôt Git relié à Netlify (le `netlify.toml` publie la racine).
+Le `netlify.toml` publie le dossier `site/`.
 
 ## Repères d'interface
 
@@ -51,22 +69,25 @@ lecture régionale reste accessible depuis n'importe quelle page.
 
 ## Vérifications rapides après redéploiement
 
-* `#/dept/74`, médecins tous modes : usage des équipés, équipement et pénétration sur inscrits s'affichent avec leurs effectifs.
+* `#/dept/74`, médecins tous modes, sept.-oct. 2026 : couverture en titulaires 68,3 % (1 863 sur 2 729) et en émetteurs 25,8 % (703).
+* `#/region/BRE` : le top 10 « annuaire » s'ouvre sur le CH Yves Le Foll (953 BAL inactives sollicitées).
+* `#/methode` : les ruptures Mailiz (mars 2026) et sante-ra (mai 2026) sont listées et annotées.
 * `#/region/ARA` : l'usage des équipés de la région est la somme des effectifs de ses départements, jamais une moyenne de taux.
-* `#/` : la ligne « boîtes non rattachées à un département » reflète les effectifs du JSON.
+* `#/` : 36 084 BAL personnelles non rattachées (4,4 %) en sept.-oct. 2026 ; bandes hachurées sur les fenêtres de mars à juin et juillet-août.
 
 ## Règles de lecture intégrées
 
-* Indicateur de référence : le taux de pénétration sur inscrits (émetteurs rapportés aux inscrits au RPPS), lu comme la
-  part de marché de la messagerie. Le bouton « Équipés actifs » bascule sur l'usage des équipés (émetteurs rapportés aux
-  détenteurs d'une boîte). Quand la pénétration n'est pas disponible (mode libéraux ou salariés, profession sans
+* Indicateur de référence : la couverture en émetteurs (émetteurs rapportés aux praticiens du territoire, numérateur T1I
+  et dénominateur T2, tous deux par département d'inscription), calculée pour les médecins, chirurgiens-dentistes et
+  masseurs-kinésithérapeutes seulement. Le bouton « Équipés actifs » bascule sur l'usage des équipés (émetteurs rapportés aux
+  détenteurs d'une boîte). Quand la couverture n'est pas disponible (profession sans
   dénominateur territorialisé), la page bascule d'elle-même sur l'usage des équipés et le dit.
 
 * Signal d'activité : « Émetteurs » (par défaut) compte comme actif celui qui a émis au moins un message ; « Connexion »
-  compte comme active la boîte qui a émis ou dont la dernière connexion est postérieure au 1er février 2026, relèves
+  compte comme active la boîte qui a émis ou qui s'est connectée depuis le début de la fenêtre, relèves
   automatiques comprises (`bal_actives_plafond`). La connexion n'étant connue qu'à la boîte, ce signal met en avant la part
   des boîtes personnelles actives (chiffre principal, carte, histogramme des régions, tuile principale des fiches) et
-  désactive le choix pénétration ou équipés actifs. Il reste disponible par mode d'exercice et pour toutes les professions.
+  désactive le choix couverture ou équipés actifs. Il reste disponible par mode d'exercice et pour toutes les professions.
   Le diagnostic « où porter les efforts » et la matrice restent calculés sur les émetteurs.
 
 * Lecture par profession **ou** par couloir, jamais les deux : un seul sélecteur « Lecture », avec un groupe par
@@ -87,8 +108,8 @@ lecture régionale reste accessible depuis n'importe quelle page.
 * Filtre couloir : le couloir est celui de la structure de rattachement de la boîte dans l'annuaire, pas la profession
   de son titulaire. Quand un couloir est choisi, le chiffre principal, la carte, le classement des régions et les tuiles
   passent sur la part des boîtes personnelles de ce couloir qui sont actives (émission, ou émission ou connexion selon le
-  signal), sur le seul parc territorialisé et toutes professions confondues. L'équipement et la pénétration ne sont pas
-  calculables sur cette maille, faute de dénombrement des praticiens par couloir. Les sélecteurs de profession et de mode
+  signal), sur le seul parc territorialisé et toutes professions confondues. La couverture n'est pas
+  calculable sur cette maille, faute de dénombrement des praticiens par couloir. Les sélecteurs de profession et de mode
   continuent de piloter le diagnostic, les tableaux et le reste de la page. Le regroupement des libellés livrés est la
   constante `COULOIR_GROUPES` dans `index.html`.
 
@@ -101,7 +122,5 @@ lecture régionale reste accessible depuis n'importe quelle page.
 * Masquage sous dix individus (praticiens détenteurs ou boîtes) : la cellule affiche « < 10 » et aucun taux n'est calculé.
 * Les agrégats région et France additionnent les effectifs avant de diviser.
 * Le diagnostic « où porter les efforts » utilise la médiane des départements de métropole, calculée à l'exécution.
-* Lorsque le dénominateur d'une profession ne porte pas de département d'inscription pour au moins 90 % des inscrits
-  (cas des infirmiers, des pharmaciens et des sages-femmes dans la livraison du 15 septembre 2026), l'équipement et la
-  pénétration ne sont pas calculés par territoire et la lecture se limite à l'usage des équipés. Ce seuil est la
-  constante `SEUIL_COUVERTURE` dans `index.html`.
+* Couverture : pour les professions autres que médecins, chirurgiens-dentistes et masseurs-kinésithérapeutes, le
+  département d'inscription n'est pas renseigné ; la page affiche « dénominateur non disponible pour cette profession ».
