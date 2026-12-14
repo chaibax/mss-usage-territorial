@@ -5,7 +5,7 @@ Site statique, sans backend, en un seul dossier. Trois écrans navigables par ad
 se transmettent dans l'adresse : `#/dept/74?p=Infirmier&m=liberal`, l'indicateur de référence avec `i=usage`
 (équipés actifs), le signal d'activité avec `s=connexion`, le couloir avec `c=hopital`
 (valeurs : `ville`, `hopital`, `pharma`, `bio`, `ms`, `nc`), la maille de la carte de France avec `g=region`,
-le type de boîte avec `b=org` (en lecture par couloir seulement) ; sans paramètre, une adresse ouvre sur les médecins, tous modes,
+le type de boîte avec `b=org` (en lecture par couloir seulement) ; sans paramètre, une adresse ouvre sur toutes professions, tous modes,
 signal émetteurs, couverture en émetteurs, dernière fenêtre.
 
 Depuis la livraison n°4 (ANS, BICOEUR, reçue le 14/12/2026), le site suit l'usage **par fenêtre de deux mois** depuis

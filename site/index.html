@@ -430,7 +430,8 @@ const ratio = (a, b) => (b > 0 ? a / b : null);
 /* ------------------------------------------------------------------ */
 /* État                                                                */
 /* ------------------------------------------------------------------ */
-const state = { prof: 'Médecin', mode: 'tous', metric: 'penetration', signal: 'emission', couloir: 'tous', bal: 'per', maille: 'dept', fin: null, carte: 'lecture', route: { kind: 'home' } };
+const PROF_DEFAUT = 'Toutes professions';
+const state = { prof: PROF_DEFAUT, mode: 'tous', metric: 'penetration', signal: 'emission', couloir: 'tous', bal: 'per', maille: 'dept', fin: null, carte: 'lecture', route: { kind: 'home' } };
 const COULOIR_BY_KEY = k => COULOIR_GROUPES.find(g => g.key === k);
 const METRIC_LABEL = { penetration: 'Couverture en émetteurs', usage: 'Usage des équipés', connexion: 'Boîtes actives (émission ou connexion)' };
 const METRIC_SHORT = { penetration: 'couverture en émetteurs', usage: 'usage des équipés', connexion: 'part des boîtes actives (émission ou connexion)' };
@@ -605,7 +606,7 @@ function parseHash() {
   const q = new URLSearchParams(qs || '');
   state.couloir = (q.get('c') && COULOIR_BY_KEY(q.get('c'))) ? q.get('c') : 'tous';
   /* Lecture par couloir et lecture par profession s'excluent : les couloirs ne sont pas ventilés par profession. */
-  state.prof = (state.couloir === 'tous' && q.get('p') && DATA.national_complet[q.get('p')]) ? q.get('p') : 'Médecin';
+  state.prof = (state.couloir === 'tous' && q.get('p') && DATA.national_complet[q.get('p')]) ? q.get('p') : PROF_DEFAUT;
   state.mode = (state.couloir === 'tous' && q.get('m') && MODES.includes(q.get('m'))) ? q.get('m') : 'tous';
   state.metric = q.get('i') === 'usage' ? 'usage' : 'penetration';
   state.signal = q.get('s') === 'connexion' ? 'connexion' : 'emission';
@@ -629,7 +630,7 @@ function hrefFor(route) {
   const q = new URLSearchParams();
   if (state.fin && state.fin !== META.derniere) q.set('f', state.fin);
   if (state.carte !== 'lecture') q.set('k', state.carte);
-  if (state.couloir === 'tous' && state.prof !== 'Médecin') q.set('p', state.prof);
+  if (state.couloir === 'tous' && state.prof !== PROF_DEFAUT) q.set('p', state.prof);
   if (state.couloir === 'tous' && state.mode !== 'tous') q.set('m', state.mode);
   if (state.metric !== 'penetration') q.set('i', state.metric);
   if (state.signal !== 'emission') q.set('s', state.signal);
@@ -726,7 +727,7 @@ function initControls() {
     '</optgroup>';
   sel.addEventListener('change', () => {
     const v = sel.value;
-    if (v.slice(0, 2) === 'c:') { state.couloir = v.slice(2); state.prof = 'Médecin'; state.mode = 'tous'; }
+    if (v.slice(0, 2) === 'c:') { state.couloir = v.slice(2); state.prof = PROF_DEFAUT; state.mode = 'tous'; }
     else { state.couloir = 'tous'; state.prof = v.slice(2); }
     go(state.route);
   });
@@ -1655,35 +1656,55 @@ function carteValue(c, u) {
 /* ------------------------------------------------------------------ */
 /* Bandeau national et courbes de l'accueil                            */
 /* ------------------------------------------------------------------ */
+/* Sélection du bandeau : profession et mode de la barre (France, T1N, praticiens dédoublonnés).
+   En lecture par couloir, le bandeau reste sur toutes professions. */
+function bandSel() { return state.couloir !== 'tous' ? { prof: 'Toutes professions', mode: 'tous' } : { prof: state.prof, mode: state.mode }; }
+function bandSubject() {
+  const b = bandSel();
+  const p = b.prof === 'Toutes professions' ? 'toutes professions' : PROF_PLURAL[b.prof];
+  return p + (b.mode === 'tous' ? '' : (b.prof === 'Toutes professions' ? ', ' : ' ') + MODE_LABEL[b.mode]);
+}
+/* Praticiens émetteurs : total national dédoublonné (T5) pour toutes professions et tous modes, T1N sinon */
+function bandPraticiens(f) {
+  const b = bandSel();
+  if (b.prof === 'Toutes professions' && b.mode === 'tous') { const t = FR.s[f].t5; return { em: t[1], den: t[0], src: 'T5' }; }
+  const n = blocOf('france', 'FR', f).professions[b.prof][b.mode];
+  return { em: n.praticiens_emetteurs, den: n.praticiens_detenteurs, src: 'T1N' };
+}
 function nationalBandHTML() {
-  const t = f => blocOf('france', 'FR', f).professions['Toutes professions'].tous;
+  const sb = bandSel();
+  const t = f => blocOf('france', 'FR', f).professions[sb.prof][sb.mode];
   const a = t(META.premiere), b = t(state.fin);
-  const t5a = FR.s[META.premiere].t5, t5b = FR.s[state.fin].t5;
+  const pa = bandPraticiens(META.premiere), pb = bandPraticiens(state.fin);
   const box = (v, l, d) => '<div class="b"><span class="v tab">' + v + '</span><span class="l">' + l + '</span><span class="d">' + d + '</span></div>';
   const since = 'depuis ' + esc(winLabel(META.premiere));
-  return '<section class="panel" aria-labelledby="h-band"><div class="panel-h"><div><p class="eyebrow">France entière, toutes professions</p><h2 id="h-band">L’usage réel en ' + esc(winLabel()) + '</h2></div><p class="sub">BAL personnelles ; écarts ' + since + '</p></div>' +
+  const rate = (n, d) => d < SEUIL ? null : n / d;
+  const pct = (n, d) => d < SEUIL ? '< ' + SEUIL : fmtPct(n / d);
+  const dpts = (k) => { const x = rate(b[k], b.total_bal_per), y = rate(a[k], a.total_bal_per); return x == null || y == null ? 'n. d.' : fmtPts(x - y); };
+  const subj = bandSubject();
+  return '<section class="panel" aria-labelledby="h-band"><div class="panel-h"><div><p class="eyebrow">France entière, ' + esc(subj) + '</p><h2 id="h-band">L’usage réel en ' + esc(winLabel()) + '</h2></div><p class="sub">BAL personnelles ; écarts ' + since + '</p></div>' +
     '<div class="band4">' +
     box(fmtInt(b.total_bal_per), 'BAL personnelles au parc', deltaInt(b.total_bal_per, a.total_bal_per) + ' ' + since) +
-    box(fmtPct(ratio(b.bal_actives_plancher, b.total_bal_per)), 'taux d’émission (' + fmtInt(b.bal_actives_plancher) + ' sur ' + fmtInt(b.total_bal_per) + ')', fmtPts(ratio(b.bal_actives_plancher, b.total_bal_per) - ratio(a.bal_actives_plancher, a.total_bal_per)) + ' ' + since) +
-    box(fmtPct(ratio(b.bal_actives_plafond, b.total_bal_per)), 'taux d’activité (' + fmtInt(b.bal_actives_plafond) + ' sur ' + fmtInt(b.total_bal_per) + ')', fmtPts(ratio(b.bal_actives_plafond, b.total_bal_per) - ratio(a.bal_actives_plafond, a.total_bal_per)) + ' ' + since) +
-    box(fmtInt(t5b[1]), 'praticiens émetteurs, dédoublonnés (sur ' + fmtInt(t5b[0]) + ' titulaires, ' + fmtPct(ratio(t5b[1], t5b[0])) + ')', deltaInt(t5b[1], t5a[1]) + ' ' + since) +
+    box(pct(b.bal_actives_plancher, b.total_bal_per), 'taux d’émission (' + fmtInt(b.bal_actives_plancher) + ' sur ' + fmtInt(b.total_bal_per) + ')', dpts('bal_actives_plancher') + ' ' + since) +
+    box(pct(b.bal_actives_plafond, b.total_bal_per), 'taux d’activité (' + fmtInt(b.bal_actives_plafond) + ' sur ' + fmtInt(b.total_bal_per) + ')', dpts('bal_actives_plafond') + ' ' + since) +
+    box(fmtInt(pb.em), 'praticiens émetteurs, dédoublonnés (sur ' + fmtInt(pb.den) + ' titulaires d’une BAL, ' + pct(pb.em, pb.den) + ')', deltaInt(pb.em, pa.em) + ' ' + since) +
     '</div>' +
-    '<p class="small muted" style="margin-top:10px">Le taux d’émission est l’indicateur de tendance : il se mesure de la même façon chez tous les opérateurs qui remontent leurs échanges. Le taux d’activité est l’indicateur de niveau : il dépend de la transmission des connexions par l’opérateur.</p>' +
+    '<p class="small muted" style="margin-top:10px">Le bandeau et les deux premières courbes suivent la profession et le mode choisis en haut de page' + (state.couloir !== 'tous' ? ' (en lecture par couloir, ils restent sur toutes professions)' : '') + '. Le taux d’émission est l’indicateur de tendance : il se mesure de la même façon chez tous les opérateurs qui remontent leurs échanges. Le taux d’activité est l’indicateur de niveau : il dépend de la transmission des connexions par l’opérateur.</p>' +
     '</section>' +
     '<div class="grid3">' +
-    '<section class="panel"><div class="panel-h"><h3>Taux d’émission et d’activité</h3><p class="sub">BAL personnelles, France</p></div><div id="ch-taux"></div></section>' +
-    '<section class="panel"><div class="panel-h"><h3>Praticiens émetteurs</h3><p class="sub">France, praticiens dédoublonnés</p></div><div id="ch-prat"></div></section>' +
-    '<section class="panel"><div class="panel-h"><h3>Adresses publiées sans signe de vie</h3><p class="sub">part des adresses publiées, France</p></div><div id="ch-mortes"></div></section>' +
+    '<section class="panel"><div class="panel-h"><h3>Taux d’émission et d’activité</h3><p class="sub">BAL personnelles, France, ' + esc(subj) + '</p></div><div id="ch-taux"></div></section>' +
+    '<section class="panel"><div class="panel-h"><h3>Praticiens émetteurs</h3><p class="sub">France, praticiens dédoublonnés, ' + esc(subj) + '</p></div><div id="ch-prat"></div></section>' +
+    '<section class="panel"><div class="panel-h"><h3>Adresses publiées sans signe de vie</h3><p class="sub">part des adresses publiées, France, <b>toutes professions</b> : indépendant des sélecteurs, la donnée n’existe pas par profession</p></div><div id="ch-mortes"></div></section>' +
     '</div>';
 }
 function drawNationalCharts() {
-  const P = 'Toutes professions';
-  drawLines(document.getElementById('ch-taux'), { aria: 'Taux d’émission et taux d’activité des BAL personnelles, France, par fenêtre', series: [
-    { label: 'Taux d’émission', color: COL[0], pts: serie('france', 'FR', fEmission(P, 'tous')) },
-    { label: 'Taux d’activité', color: COL[1], pts: serie('france', 'FR', fActivite(P, 'tous')) }] });
-  drawLines(document.getElementById('ch-prat'), { fmt: 'int', aria: 'Praticiens émetteurs, France, par fenêtre', series: [
-    { label: 'Praticiens émetteurs', color: COL[2], pts: FINS().map(f => ({ fin: f, v: FR.s[f].t5[1], den: FR.s[f].t5[0] })) }] });
-  drawLines(document.getElementById('ch-mortes'), { aria: 'Part des adresses publiées sans signe de vie, France, par fenêtre', series: [
+  const sb = bandSel();
+  drawLines(document.getElementById('ch-taux'), { aria: 'Taux d’émission et taux d’activité des BAL personnelles, France, ' + bandSubject() + ', par fenêtre', series: [
+    { label: 'Taux d’émission', color: COL[0], pts: serie('france', 'FR', fEmission(sb.prof, sb.mode)) },
+    { label: 'Taux d’activité', color: COL[1], pts: serie('france', 'FR', fActivite(sb.prof, sb.mode)) }] });
+  drawLines(document.getElementById('ch-prat'), { fmt: 'int', aria: 'Praticiens émetteurs, France, ' + bandSubject() + ', par fenêtre', series: [
+    { label: 'Praticiens émetteurs', color: COL[2], pts: FINS().map(f => { const p = bandPraticiens(f); return { fin: f, v: p.em, den: p.den }; }) }] });
+  drawLines(document.getElementById('ch-mortes'), { aria: 'Part des adresses publiées sans signe de vie, France, toutes professions, par fenêtre', series: [
     { label: 'Publiées sans signe de vie', color: COL[3], pts: serie('france', 'FR', fMortes) }] });
 }
 
