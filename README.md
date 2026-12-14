@@ -53,11 +53,11 @@ modifier le site : la dernière fenêtre, le point zéro et la fenêtre de E1 so
 Toujours d'abord en prévisualisation, puis en production après validation du commanditaire :
 
 ```
-netlify deploy --dir=site          # prévisualisation, donne une adresse provisoire
-netlify deploy --prod --dir=site   # production
+netlify deploy --no-build --dir=site          # prévisualisation, donne une adresse provisoire
+netlify deploy --prod --no-build --dir=site   # production
 ```
 
-Le `netlify.toml` publie le dossier `site/`.
+Le `netlify.toml` publie le dossier `site/`. L'option `--no-build` reste nécessaire tant que le projet Netlify garde une commande de build `hugo` dans ses réglages : le site est statique, rien n'est à construire.
 
 ## Repères d'interface
 
