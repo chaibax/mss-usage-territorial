@@ -105,13 +105,19 @@ DEFINITIONS = OrderedDict([
     ('Sans information de connexion', 'L’opérateur n’a transmis que la valeur par défaut, ou la BAL est absente du relevé des connexions.'),
     ('Liste de référence de l’objectif régional', 'BAL du couloir Hôpital inactives au point zéro (sept.-oct. 2026). Une BAL sort de la liste si elle est supprimée ou redevient active.'),
     ('Taux de couverture', 'Titulaires d’une BAL, ou émetteurs, rapportés aux praticiens du territoire, par département d’inscription. Calculé pour les médecins, les chirurgiens-dentistes et les masseurs-kinésithérapeutes seulement : pour les autres professions, le département d’inscription n’est pas renseigné.'),
+    ('Message', 'Une ligne d’échange de BICOEUR (lignes émises, lignes reçues). Les messages émis sont rattachés au département et au couloir de la structure de la BAL qui envoie ; les messages reçus, à ceux de la BAL qui reçoit.'),
+    ('BAL personnelle', 'Boîte nominative d’un professionnel de santé, titulaire au RPPS.'),
+    ('BAL organisationnelle', 'Boîte d’un service ou d’une structure (secrétariat, pôle, service), sans titulaire.'),
+    ('BAL applicative', 'Boîte utilisée par un logiciel (laboratoire, dossier patient hospitalier, radiologie) pour envoyer des documents automatiquement.'),
+    ('Titulaire non actif', 'Le professionnel titulaire de la BAL n’a plus d’activité au RPPS à la date de l’extraction.'),
     ('Fenêtre', 'Deux mois glissants : la fenêtre 2026M10 couvre septembre et octobre 2026. Les fenêtres se chevauchent : elles ne s’additionnent jamais.')])
 LIMITES = [
-    'Une BAL sans information de connexion et sans envoi est comptée inactive : le taux d’activité est donc sous-estimé chez les opérateurs qui ne transmettent pas les connexions.',
-    'Certains mois ont des remontées partielles : elles sont signalées par une bande hachurée sur les graphiques.',
+    'Une BAL sans information de connexion et sans envoi est comptée inactive, même si elle est peut-être consultée : le taux d’activité dépend de la transmission des connexions par l’opérateur.',
+    'Certains mois ont des remontées partielles de la part de certains opérateurs : elles sont recensées sur la page Méthode et limites.',
     'Le statut du titulaire, le mode d’exercice et le couloir sont lus à la date de l’extraction et appliqués à toutes les fenêtres.',
     'Le détail par établissement couvre le seul couloir Hôpital ; le rattachement se fait tantôt au site (établissement géographique), tantôt à l’entité juridique.',
-    'Un praticien qui exerce dans plusieurs départements est compté dans chacun. Pour un territoire, additionner les modes d’exercice peut compter deux fois un praticien qui exerce en libéral et en salarié ; pour la France, les praticiens sont dédoublonnés.']
+    'Un praticien qui exerce dans plusieurs départements est compté dans chacun. Pour un territoire, additionner les modes d’exercice peut compter deux fois un praticien qui exerce en libéral et en salarié ; pour la France, les praticiens sont dédoublonnés.',
+    'Un message correspond à une ligne d’échange de BICOEUR ; un même document envoyé à plusieurs destinataires peut compter plusieurs fois.']
 
 
 # ---------------------------------------------------------------------------
@@ -290,6 +296,10 @@ def main():
     for f, lab in cfg.get('fenetres_estivales', {}).items():
         if f in fenetres_set:
             annotations.append(OrderedDict(fin=f, type='estival', texte='Fenêtre %s : la baisse saisonnière ne reflète pas une désaffection.' % lab))
+
+    # Volume mensuel national de messages émis (seule série mensuelle du site), valeur manquante comptée 0
+    q1_mensuel = [OrderedDict(mois=m, label=libelle_mois(m), lignes_emises=int(q[q.periode == m].lignes_emises.fillna(0).sum()),
+                              emetteurs=int(q[q.periode == m].em.sum())) for m in mois_q1]
 
     # Opérateurs muets ou partiels sur la fenêtre point zéro (mois m-1 et m de la photo E1)
     m_pz = [mois_precedent(fin_e1), fin_e1]
@@ -560,7 +570,7 @@ def main():
         seuil_masquage=seuil,
         config=OrderedDict((k, cfg[k]) for k in ['seuil_bal_per_top_usage', 'critere_top_usage', 'classer_mesure_absente',
                                                  'seuil_alerte_sans_info_connexion']),
-        ruptures=ruptures, annotations=annotations,
+        ruptures=ruptures, annotations=annotations, q1_mensuel=q1_mensuel,
         operateurs=OrderedDict(mois_point_zero=m_pz, muets=muets, partiels=partiels,
                                nb_etab_muets=sum(1 for e in etabs.values() if any(a['code'] == 'muet' for a in e['alertes'])),
                                nb_etab_partiels=sum(1 for e in etabs.values() if any(a['code'] == 'partiel' for a in e['alertes'])),
@@ -573,7 +583,7 @@ def main():
     meta['definitions'] = DEFINITIONS
     meta['limites'] = LIMITES
     meta['regles_qualite'] = [
-        'Ruptures de remontée : pour chaque opérateur dont la médiane mensuelle d’émetteurs est d’au moins %d, un mois est en rupture si ses émetteurs (valeur manquante comptée 0) sont inférieurs à %d %% de cette médiane. Une rupture du mois m touche les fenêtres m et m+1. Les graphiques nationaux et régionaux n’annotent que les ruptures des opérateurs qui pèsent au moins %d %% du parc national.'
+        'Ruptures de remontée : pour chaque opérateur dont la médiane mensuelle d’émetteurs est d’au moins %d, un mois est en rupture si ses émetteurs (valeur manquante comptée 0) sont inférieurs à %d %% de cette médiane. Une rupture du mois m touche les fenêtres m et m+1. Les ruptures des opérateurs qui pèsent au moins %d %% du parc national sont marquées comme significatives dans le tableau ci-dessous.'
         % (cfg['rupture_mediane_min_emetteurs'], round(100 * cfg['rupture_seuil_part_mediane']), round(100 * cfg['rupture_poids_min_annotation'])),
         'Opérateur muet : opérateur qui a des BAL au parc et n’a transmis ni émetteur ni connexion sur les deux mois de la fenêtre %s. Opérateur partiel : il n’en a transmis que sur un des deux mois.' % libelle_fenetre(fin_e1),
         'Alerte « connexions non transmises » : au moins %d %% des BAL de l’établissement sont sans information de connexion ; leur activité n’est mesurée que sur l’envoi de messages.' % round(100 * seuil_cx)]

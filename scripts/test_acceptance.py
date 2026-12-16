@@ -57,6 +57,48 @@ check('Bretagne 1er top usage', (True, '29', 633, 636, 99.5), ('BREST' in b['nom
 rups = sorted((r['operateur'], r['mois']) for r in meta['ruptures'] if r['annotee'])
 check('Ruptures annotées', [('proxysmtp.mssante.fr', '2026M03'), ('smtpmssv2.sante-ra.fr', '2026M05')], rups)
 
+# Messages et types de BAL (T4), contrôle 0.7, Q1
+K4 = meta['cles']['t4']
+c4 = lambda k: K4.index(k)
+cou = meta['couloirs']
+
+
+def t4(fin, typ=None, couloir=None, k='total_bal'):
+    return sum(r[c4(k)] or 0 for r in S[fin]['c']
+               if (typ is None or r[1] == typ) and (couloir is None or cou[r[0]] == couloir))
+
+
+em = {t: t4('2026M10', t, k='lignes_emises') for t in ('APP', 'ORG', 'PER')}
+tot_em = sum(em.values())
+check('Messages émis France T4 2026M10, parts APP/ORG/PER', (72457449, 54.3, 20.2, 25.5),
+      (tot_em, pct(em['APP'], tot_em), pct(em['ORG'], tot_em), pct(em['PER'], tot_em)))
+ba = {t: t4('2026M10', t, k='bal_actives_plancher') for t in ('APP', 'ORG', 'PER')}
+tba = sum(ba.values())
+check('BAL émettrices par type T4 2026M10', ((3725, 2.0), (33824, 17.8), (152489, 80.2)),
+      tuple((ba[t], pct(ba[t], tba)) for t in ('APP', 'ORG', 'PER')))
+dest = {t: t4('2026M10', t, k='bal_inactives_destinataires') for t in ('PER', 'ORG', 'APP')}
+check('BAL inactives qui reçoivent, tous types T4 2026M10', (239104, 228740, 9946, 418),
+      (sum(dest.values()), dest['PER'], dest['ORG'], dest['APP']))
+bio = t4('2026M10', 'APP', 'Biologie médicale', 'lignes_emises')
+check('Messages émis APP Biologie médicale 2026M10', (18259649, 25.2, 598),
+      (bio, pct(bio, tot_em), t4('2026M10', 'APP', 'Biologie médicale', 'bal_actives_plancher')))
+vb = t4('2026M10', 'PER', 'Médecine de ville')
+check('Médecine de ville PER, messages par BAL et par mois', (127.4, 16.4),
+      (round(t4('2026M10', 'PER', 'Médecine de ville', 'lignes_recues') / vb / 2, 1),
+       round(t4('2026M10', 'PER', 'Médecine de ville', 'lignes_emises') / vb / 2, 1)))
+K3 = meta['cles']['t3']
+q = S['2026M10']['q']
+check('Publiées à titulaire non actif T3 2026M10', (36769, 498086, 7.4),
+      (q[K3.index('pub_titulaire_non_actif')], q[K3.index('bal_publiees')],
+       pct(q[K3.index('pub_titulaire_non_actif')], q[K3.index('bal_publiees')])))
+q1 = {m['mois']: m['lignes_emises'] for m in meta['q1_mensuel']}
+check('Messages émis France septembre 2026 (Q1)', 37567932, q1['2026M09'])
+for t, (n, e, a) in {'ORG': (111286, 33824, 44483), 'APP': (8055, 3725, 3920)}.items():
+    b = S['2026M10']['bal'][t]
+    check('BAL %s 2026M10 : parc, émettrices, actives' % t, (n, e, pct(e, n), a, pct(a, n)),
+          (b[0], t4('2026M10', t, k='bal_actives_plancher'), pct(t4('2026M10', t, k='bal_actives_plancher'), b[0]),
+           t4('2026M10', t, k='bal_actives_plafond'), pct(t4('2026M10', t, k='bal_actives_plafond'), b[0])))
+
 ko = 0
 for nom, a, o, ok in res:
     print(('OK   ' if ok else 'ÉCHEC'), nom, '' if ok else ': attendu %r, obtenu %r' % (a, o))
