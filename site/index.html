@@ -72,7 +72,16 @@ p{margin:0}
 .beta a.fb{flex:none;background:var(--accent);color:#fff;border-radius:6px;padding:4px 12px;font-weight:500;text-decoration:none;white-space:nowrap}
 .beta a.fb:hover,.beta a.fb:focus-visible{filter:brightness(1.1)}
 .defs{border:2px solid var(--accent);border-radius:10px;padding:14px 18px;background:var(--surface)}
-.defs h2{margin:0 0 8px;font-size:1.05rem}
+.defs summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding-right:28px;position:relative}
+.defs summary::-webkit-details-marker{display:none}
+.defs summary::after{content:"";position:absolute;right:4px;top:6px;width:8px;height:8px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg);transition:transform .15s}
+.defs[open] summary::after{transform:rotate(-135deg);top:10px}
+.defs summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+.defs .defs-t{font-family:var(--serif);font-weight:600;font-size:1.05rem}
+.defs .defs-hint{font-size:.85rem;color:var(--muted)}
+.defs[open] .defs-hint{display:none}
+.defs[open] summary{margin-bottom:10px}
+.defs{padding:10px 18px}
 .defs dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 24px;margin:0}
 .defs dt{font-weight:600;font-size:1rem}
 .defs dd{margin:2px 0 0;color:var(--ink-2);font-size:.92rem}
@@ -1948,8 +1957,10 @@ function bandPraticiens(f) {
   const n = blocOf('france', 'FR', f).professions[b.prof][b.mode];
   return { em: n.praticiens_emetteurs, den: n.praticiens_detenteurs, src: 'T1N' };
 }
+let DEFS_OPEN = false;
+document.addEventListener('toggle', ev => { if (ev.target.id === 'defs') DEFS_OPEN = ev.target.open; }, true);
 function defsHTML() {
-  return '<section class="defs" aria-labelledby="h-defs"><h2 id="h-defs">À lire d’abord : de quoi parle-t-on ?</h2><dl>' +
+  return '<details class="defs" id="defs"' + (DEFS_OPEN ? ' open' : '') + '><summary><span class="defs-t" id="h-defs">À lire d’abord : de quoi parle-t-on ?</span><span class="defs-hint">BAL émettrice, BAL active, praticien émetteur, couverture, équipés actifs</span></summary><dl>' +
     '<div><dt>BAL émettrice</dt><dd>La boîte a <b>envoyé au moins un message</b> pendant la fenêtre de deux mois. C’est la preuve d’usage la plus sûre.</dd></div>' +
     '<div><dt>BAL active</dt><dd>La boîte a <b>envoyé un message ou s’est connectée</b> (consultation, y compris relève automatique par un logiciel) depuis le début de la fenêtre.</dd></div>' +
     '<div><dt>Praticien émetteur</dt><dd>Un professionnel dont au moins une boîte personnelle a envoyé un message sur la fenêtre, compté une seule fois.</dd></div>' +
@@ -1957,7 +1968,7 @@ function defsHTML() {
     '<h3 class="defs-sub">Les indicateurs par praticien</h3><dl>' +
     '<div><dt>Couverture</dt><dd>Part des <b>praticiens du territoire</b>, qu’ils aient une boîte ou non, qui ont envoyé au moins un message sur la fenêtre (couverture en émetteurs). La couverture en titulaires compte ceux qui ont au moins une boîte personnelle. Calculée pour les médecins, chirurgiens-dentistes et masseurs-kinésithérapeutes.</dd></div>' +
     '<div><dt>Équipés actifs (usage des équipés)</dt><dd>Parmi les praticiens <b>qui ont une boîte personnelle</b>, part de ceux qui ont envoyé au moins un message sur la fenêtre.</dd></div>' +
-    '</dl><p>La couverture mesure la diffusion dans toute la profession ; l’usage des équipés mesure ce que font ceux qui ont déjà une boîte. Les icônes <b>?</b> à côté des titres et des filtres donnent la définition de chaque indicateur.</p></section>';
+    '</dl><p>La couverture mesure la diffusion dans toute la profession ; l’usage des équipés mesure ce que font ceux qui ont déjà une boîte. Les icônes <b>?</b> à côté des titres et des filtres donnent la définition de chaque indicateur.</p></details>';
 }
 function nationalBandHTML() {
   const sb = bandSel();
