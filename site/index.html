@@ -83,13 +83,33 @@ p{margin:0}
 
 /* ---------- top bar ---------- */
 .topbar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--hair)}
-.topbar-in{max-width:1180px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+.topbar-in{max-width:1180px;margin:0 auto;padding:8px 16px;display:flex;gap:10px 20px;align-items:center;justify-content:space-between}
+.toplinks{display:flex;gap:14px;align-items:center;flex:none}
+.btn-filtres{display:none;border:1px solid var(--hair-2);background:var(--surface-2);border-radius:6px;padding:5px 10px;font-size:.875rem;cursor:pointer;color:var(--ink)}
+.filterbar{border-top:1px solid var(--hair);background:var(--surface)}
+.filterbar .controls{max-width:1180px;margin:0 auto;padding:6px 16px 8px}
 .brand{display:flex;align-items:baseline;gap:10px;flex:1 1 260px;min-width:0}
 .brand a.home{font-family:var(--serif);font-weight:600;font-size:1.05rem;color:var(--ink);text-decoration:none;white-space:nowrap}
 .brand .crumb{color:var(--muted);font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand .crumb a{color:var(--ink-2)}
-.controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-.ctrl{display:flex;align-items:center;gap:6px;font-size:.875rem;color:var(--ink-2)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
+.ctrl{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:.875rem;color:var(--ink-2)}
+.ctrl .lab{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:flex;gap:6px;align-items:center;font-weight:500}
+.ctrl[hidden]{display:none}
+#sel-lecture{min-width:210px}
+@media (max-width:899px){
+  .btn-filtres{display:inline-flex;gap:6px;align-items:center}
+  .filterbar{display:none}
+  .filterbar.open{display:block}
+  .filterbar .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:10px 16px 12px}
+  .ctrl select{max-width:none;width:100%}
+  #sel-lecture{min-width:0}
+}
+@media (max-width:899px){.topbar-in{gap:8px 12px}.brand a.home{flex:none}.btn-filtres .sum{display:none}.filterbar .ctrl select{max-width:none;width:100%}}
+@media (min-width:600px) and (max-width:899px){.btn-filtres .sum{display:inline}}
+@media (max-width:420px){.filterbar .controls{grid-template-columns:minmax(0,1fr)} .brand .crumb{display:none} .toplinks{gap:10px} .toplinks .lnk-long{display:none}}
+.toplinks .lnk-short{display:none}
+@media (max-width:420px){.toplinks .lnk-short{display:inline}}
 .ctrl select{font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--hair-2);border-radius:6px;padding:5px 28px 5px 9px;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 14px) 55%,calc(100% - 9px) 55%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;max-width:230px}
 .seg{display:inline-flex;border:1px solid var(--hair-2);border-radius:6px;overflow:hidden}
 .seg button{background:var(--surface);border:0;padding:5px 11px;font-size:.875rem;cursor:pointer;color:var(--ink-2)}
@@ -335,47 +355,40 @@ th[aria-sort="ascending"] button.sort::after{content:" ▲"} th[aria-sort="desce
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">
-      <a class="home" href="#/">Usage réel MSSanté</a> <a class="small" href="#/methode" style="white-space:nowrap">Méthode et limites</a>
+      <a class="home" href="#/">Usage réel MSSanté</a>
       <span class="crumb" id="crumb"></span>
     </div>
+    <div class="toplinks">
+      <button type="button" class="btn-filtres" id="btn-filtres" aria-expanded="false" aria-controls="controls"><span aria-hidden="true">☰</span> Filtres</button>
+      <a class="small" href="#/methode"><span class="lnk-long">Méthode et limites</span><span class="lnk-short">Méthode</span></a>
+    </div>
+  </div>
+  <div class="filterbar">
     <div class="controls" id="controls">
-      <label class="ctrl" for="sel-fin">Fenêtre
-        <select id="sel-fin" aria-label="Fenêtre de deux mois"></select>
+      <label class="ctrl" for="sel-fin"><span class="lab">Fenêtre</span>
+        <select id="sel-fin"></select>
       </label>
-      <label class="ctrl" for="sel-lecture">Lecture
-        <select id="sel-lecture" aria-label="Lecture : par profession ou par couloir"></select>
+      <div class="ctrl"><label class="lab" for="sel-lecture">Lecture <button type="button" class="help" id="btn-help" aria-haspopup="dialog" title="Ce qu’est un couloir" aria-label="Aide : ce qu’est un couloir">?</button></label>
+        <select id="sel-lecture"></select>
+      </div>
+      <label class="ctrl" for="sel-bal"><span class="lab">Boîtes</span>
+        <select id="sel-bal" title="Personnelles : rattachées à un professionnel. Organisationnelles : boîtes de service, sans titulaire. Applicatives : boîtes utilisées par un logiciel.">
+          <option value="per">Personnelles</option><option value="org">Organisationnelles</option><option value="app">Applicatives</option>
+        </select>
       </label>
-      <button type="button" class="help" id="btn-help" aria-haspopup="dialog" title="Ce qu’est un couloir" aria-label="Aide : ce qu’est un couloir">?</button>
-      <div class="ctrl" id="ctrl-bal" role="group" aria-label="Type de boîte">
-        <span>Boîtes</span>
-        <div class="seg" id="seg-bal">
-          <button type="button" data-bal="per" aria-pressed="true" title="Boîtes personnelles, rattachées à un professionnel">Personnelles</button>
-          <button type="button" data-bal="org" aria-pressed="false" title="Boîtes organisationnelles : boîtes de service, de secrétariat ou de pôle, sans titulaire">Organisationnelles</button>
-          <button type="button" data-bal="app" aria-pressed="false" title="Boîtes applicatives : boîtes utilisées par un logiciel (laboratoire, dossier patient hospitalier, radiologie) pour envoyer des documents automatiquement">Applicatives</button>
-        </div>
-      </div>
-      <div class="ctrl" role="group" aria-label="Signal d'activité">
-        <span>Activité</span>
-        <div class="seg" id="seg-signal">
-          <button type="button" data-signal="emission" aria-pressed="true" title="Actif = a émis au moins un message sur la fenêtre de deux mois">Émetteurs</button>
-          <button type="button" data-signal="connexion" aria-pressed="false" title="Boîte active = a émis ou s’est connectée depuis le début de la fenêtre, relèves automatiques comprises (connue à la boîte seulement)">Connexion</button>
-        </div>
-      </div>
-      <div class="ctrl" role="group" aria-label="Indicateur affiché">
-        <span>Indicateur</span>
-        <div class="seg" id="seg-metric">
-          <button type="button" data-metric="penetration" aria-pressed="true" title="Part des praticiens du territoire (département d’inscription) qui ont émis au moins un message ; médecins, chirurgiens-dentistes et masseurs-kinésithérapeutes">Couverture</button>
-          <button type="button" data-metric="usage" aria-pressed="false" title="Part des détenteurs d’une boîte qui ont émis au moins un message">Équipés actifs</button>
-        </div>
-      </div>
-      <div class="ctrl" role="group" aria-label="Mode d'exercice">
-        <span>Mode</span>
-        <div class="seg" id="seg-mode">
-          <button type="button" data-mode="tous" aria-pressed="true">Tous</button>
-          <button type="button" data-mode="liberal" aria-pressed="false">Libéraux</button>
-          <button type="button" data-mode="salarie" aria-pressed="false">Salariés</button>
-        </div>
-      </div>
+      <label class="ctrl" for="sel-mode" id="ctrl-mode"><span class="lab">Mode d’exercice</span>
+        <select id="sel-mode"><option value="tous">Tous</option><option value="liberal">Libéraux</option><option value="salarie">Salariés</option></select>
+      </label>
+      <label class="ctrl" for="sel-signal"><span class="lab">Activité</span>
+        <select id="sel-signal" title="Émetteurs : a envoyé au moins un message sur la fenêtre. Connexion : a envoyé ou s’est connecté depuis le début de la fenêtre.">
+          <option value="emission">Émetteurs</option><option value="connexion">Émission ou connexion</option>
+        </select>
+      </label>
+      <label class="ctrl" for="sel-metric" id="ctrl-metric"><span class="lab">Indicateur</span>
+        <select id="sel-metric" title="Couverture : émetteurs rapportés aux praticiens du territoire. Équipés actifs : émetteurs rapportés aux détenteurs d’une boîte.">
+          <option value="penetration">Couverture</option><option value="usage">Équipés actifs</option>
+        </select>
+      </label>
     </div>
   </div>
 </header>
@@ -781,10 +794,10 @@ function initControls() {
   document.getElementById('btn-help').addEventListener('click', () => { document.getElementById('help-body').innerHTML = helpHTML(); dlg.showModal(); });
   document.getElementById('help-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', ev => { if (ev.target === dlg) dlg.close(); });
-  document.querySelectorAll('#seg-mode button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; go(state.route); }));
-  document.querySelectorAll('#seg-metric button').forEach(b => b.addEventListener('click', () => { state.metric = b.dataset.metric; go(state.route); }));
-  document.querySelectorAll('#seg-signal button').forEach(b => b.addEventListener('click', () => { state.signal = b.dataset.signal; go(state.route); }));
-  document.querySelectorAll('#seg-bal button').forEach(b => b.addEventListener('click', () => { state.bal = b.dataset.bal; go(state.route); }));
+  const onSel = (id, k) => document.getElementById(id).addEventListener('change', ev => { state[k] = ev.target.value; if (k === 'bal') state.carte = carteDefaut(); go(state.route); });
+  onSel('sel-mode', 'mode'); onSel('sel-metric', 'metric'); onSel('sel-signal', 'signal'); onSel('sel-bal', 'bal');
+  const bf = document.getElementById('btn-filtres'), fb = document.querySelector('.filterbar');
+  bf.addEventListener('click', () => { const o = !fb.classList.contains('open'); fb.classList.toggle('open', o); bf.setAttribute('aria-expanded', String(o)); });
 }
 function syncControls() {
   const cl = boxReading();
@@ -794,14 +807,18 @@ function syncControls() {
   document.querySelectorAll('#sel-lecture option[value^="p:"]').forEach(o => { o.disabled = perOnlyCtl && o.value !== 'p:' + PROF_DEFAUT; });
   const lecLab = document.getElementById('sel-lecture');
   lecLab.title = perOnlyCtl ? 'Profession : ' + PER_ONLY.toLowerCase() + '. Le couloir reste disponible.' : '';
-  document.getElementById('seg-mode').title = perOnlyCtl ? PER_ONLY : '';
   document.getElementById('sel-lecture').value = state.couloir !== 'tous' ? 'c:' + state.couloir : 'p:' + (perOnlyCtl ? PROF_DEFAUT : state.prof);
   /* Le mode d'exercice et l'indicateur ne s'appliquent pas à une lecture par couloir. */
-  document.querySelectorAll('#seg-mode button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)); b.disabled = cl; });
-  document.querySelectorAll('#seg-bal button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bal === state.bal)));
-  document.querySelectorAll('#seg-signal button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.signal === state.signal)));
-  /* La connexion n'est connue qu'à la boîte : le choix pénétration / équipés actifs ne s'applique pas à ce signal */
-  document.querySelectorAll('#seg-metric button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.metric === state.metric)); b.disabled = cl || state.signal === 'connexion'; });
+  /* Les sélecteurs sans effet sur la lecture en cours sont masqués : mode en lecture à la boîte,
+     indicateur en lecture à la boîte ou avec le signal connexion (connu à la boîte seulement) */
+  document.getElementById('sel-mode').value = state.mode;
+  document.getElementById('ctrl-mode').hidden = cl;
+  document.getElementById('sel-bal').value = state.bal;
+  document.getElementById('sel-signal').value = state.signal;
+  document.getElementById('sel-metric').value = state.metric;
+  document.getElementById('ctrl-metric').hidden = cl || state.signal === 'connexion';
+  const bf = document.getElementById('btn-filtres');
+  bf.innerHTML = '<span aria-hidden="true">☰</span> Filtres <span class="muted sum">· ' + esc(winLabel()) + ' · ' + esc(TYPE_LAB[selT()]) + '</span>';
 }
 
 /* Indicateur effectivement affiché sur les cartes, histogrammes et tuiles :
