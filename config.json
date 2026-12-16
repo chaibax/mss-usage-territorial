@@ -1,0 +1,17 @@
+{
+  "seuil_bal_per_top_usage": 50,
+  "critere_top_usage": "inactivite",
+  "classer_mesure_absente": true,
+  "seuil_masquage": 10,
+  "date_livraison": "2026-12-14",
+  "source": "Données ANS (BICOEUR), traitement DGRINES",
+  "rupture_mediane_min_emetteurs": 30,
+  "rupture_seuil_part_mediane": 0.6,
+  "rupture_poids_min_annotation": 0.02,
+  "fenetres_estivales": {"2026M08": "juillet-août, période estivale"},
+  "seuil_alerte_sans_info_connexion": 0.5,
+  "noms_operateurs": {
+    "proxysmtp.mssante.fr": "Mailiz",
+    "smtpmssv2.sante-ra.fr": "sante-ra"
+  }
+}
