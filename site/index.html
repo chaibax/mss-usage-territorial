@@ -167,9 +167,9 @@ tr.hl td{background:var(--accent-soft)}
 tbody tr:hover td{background:var(--surface-2)}
 tr.hl:hover td{background:var(--accent-soft)}
 th.hlc,td.hlc{background:var(--accent-soft)}
-.peronly{position:relative;border:1px dashed var(--hair-2);border-radius:12px;padding:6px}
-.peronly-note{display:inline-flex;gap:6px;align-items:center;margin:2px 6px 8px;font-size:.85rem;font-weight:500;color:var(--ink-2);background:var(--surface-2);border-radius:999px;padding:2px 10px}
-.peronly-in{opacity:.42;filter:grayscale(1);pointer-events:none;user-select:none}
+.grid2>:only-child,.grid3>:only-child{grid-column:1/-1}
+@media (min-width:981px){.grid3:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+.grid2:empty,.grid3:empty{display:none}
 
 /* ---------- charts ---------- */
 svg{display:block;max-width:100%;height:auto;font-family:var(--sans)}
@@ -467,8 +467,8 @@ function hasCl() { return state.couloir !== 'tous'; }
 function duCl() { return hasCl() ? ' du couloir ' + couloirLabel().toLowerCase() : ''; }
 /* Bloc réservé aux BAL personnelles : grisé, jamais masqué, quand un autre type est choisi */
 function perOnly(html) {
-  if (state.bal === 'per') return html;
-  return '<div class="peronly" aria-disabled="true"><p class="peronly-note"><span aria-hidden="true">⊘</span> ' + PER_ONLY + '</p><div class="peronly-in" inert>' + html + '</div></div>';
+  /* Blocs réservés aux BAL personnelles : masqués quand un autre type est choisi (choix du 16/12/2026) */
+  return state.bal === 'per' ? html : '';
 }
 const METRIC_LABEL = { penetration: 'Couverture en émetteurs', usage: 'Usage des équipés', connexion: 'Boîtes actives (émission ou connexion)' };
 const METRIC_SHORT = { penetration: 'couverture en émetteurs', usage: 'usage des équipés', connexion: 'part des boîtes actives (émission ou connexion)' };
@@ -820,7 +820,7 @@ function couloirNote() {
     return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Boîtes ' + balLabel() + ' : la lecture se fait <b>à la boîte</b>, sur le seul parc territorialisé, tous couloirs confondus. ' +
       (state.bal === 'org' ? 'Une boîte organisationnelle est une boîte de service, de secrétariat ou de pôle : elle n’a pas de titulaire, et on ne sait pas combien de professionnels s’en servent. ' :
         'Une boîte applicative est utilisée par un logiciel (laboratoire, dossier patient hospitalier, radiologie) pour envoyer des documents automatiquement. Ces boîtes sont peu nombreuses dans chaque département : les taux calculés sur moins de ' + SEUIL + ' boîtes sont masqués, et le détail par couloir se lit au niveau régional et national. ') +
-      'Les indicateurs par profession, par mode d’exercice, la couverture et la qualité de l’annuaire par territoire ne concernent que les BAL personnelles : ces blocs restent affichés, grisés.</span></div>';
+      'Les indicateurs par profession, par mode d’exercice, la couverture et la qualité de l’annuaire par territoire ne concernent que les BAL personnelles : ces blocs n’apparaissent qu’avec les BAL personnelles.</span></div>';
   }
   return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Filtre couloir : le couloir est celui de la structure à laquelle la boîte est rattachée dans l’annuaire, pas la profession de son titulaire. La lecture se fait donc <b>à la boîte, toutes professions confondues</b>, sur le seul parc territorialisé : le chiffre mis en avant, la carte et le classement portent sur les boîtes ' + balLabel() + ' du couloir ' + esc(couloirLabel().toLowerCase()) + ' qui sont actives. ' + (state.bal === 'org' ? 'Une boîte organisationnelle est une boîte de service, de secrétariat ou de pôle : elle n’a pas de titulaire, et on ne sait pas combien de professionnels s’en servent. ' : state.bal === 'app' ? 'Une boîte applicative est utilisée par un logiciel pour envoyer des documents automatiquement. ' : '') + 'Ni la couverture en titulaires ni la couverture en émetteurs ne sont calculables ici, faute de dénombrement des praticiens par couloir. Les sélecteurs de profession et de mode continuent de piloter le reste de la page.</span></div>';
 }
@@ -986,7 +986,7 @@ function renderHome(app) {
     inactRecHTML() +
     messagesHTML() +
     '<section class="panel" aria-labelledby="h-map"><div class="panel-h"><h2 id="h-map">' + carteLabel(state.carte) + (state.maille === 'region' ? ' par région' : ' par département') + ', ' + esc(winLabel()) + '</h2>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:8px 14px"><label class="ctrl"><span class="sub">Indicateur</span><select id="sel-carte">' + Object.keys(CARTES).map(k => '<option value="' + k + '"' + (k === state.carte ? ' selected' : '') + (CARTES[k].per && state.bal !== 'per' ? ' disabled' : '') + '>' + esc(k === 'lecture' ? CARTES[k].label : carteLabel(k)) + (CARTES[k].per && state.bal !== 'per' ? ' (BAL personnelles uniquement)' : '') + '</option>').join('') + '</select></label>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px 14px"><label class="ctrl"><span class="sub">Indicateur</span><select id="sel-carte">' + Object.keys(CARTES).filter(k => !(CARTES[k].per && state.bal !== 'per')).map(k => '<option value="' + k + '"' + (k === state.carte ? ' selected' : '') + (CARTES[k].per && state.bal !== 'per' ? ' disabled' : '') + '>' + esc(k === 'lecture' ? CARTES[k].label : carteLabel(k)) + (CARTES[k].per && state.bal !== 'per' ? ' (BAL personnelles uniquement)' : '') + '</option>').join('') + '</select></label>' +
     '<div class="ctrl"><span class="sub">Maille</span><div class="seg" id="seg-maille">' +
     '<button type="button" data-maille="dept" aria-pressed="' + (state.maille === 'dept') + '">Départements</button>' +
     '<button type="button" data-maille="region" aria-pressed="' + (state.maille === 'region') + '">Régions</button></div></div></div></div>' +
@@ -1583,6 +1583,7 @@ function annuaireHTML(bloc, q, of) {
 
 /* Matrice équipement × usage */
 function drawMatrix(container, dept) {
+  if (!container) return;
   const prof = state.prof; const m = medians(prof);
   if (!denomOK(prof)) {
     d3.select(container).html('<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>La matrice n’est pas disponible pour cette profession : ' + DENOM_ND + '. La lecture se limite à l’usage des équipés.</span></div>');
@@ -1721,6 +1722,7 @@ function ptText(p, fmt) {
 /* Courbes : series = [{ label, color, dash, pts }]. Les fenêtres annotées (ruptures de remontée, période estivale)
    sont des bandes hachurées avec une infobulle ; l'information n'est jamais portée par la seule couleur. */
 function drawLines(container, opts) {
+  if (!container) return;
   const fins = FINS();
   const cw = Math.round(container.getBoundingClientRect().width) || 600;
   const W = opts.width || Math.max(300, Math.min(900, cw)), H = opts.height || (W < 480 ? 240 : 270), mL = opts.fmt === 'int' ? 64 : 48, mR = 14, mT = 24, mB = 34;

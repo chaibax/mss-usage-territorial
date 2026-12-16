@@ -61,7 +61,7 @@ Le `netlify.toml` publie le dossier `site/`. L'option `--no-build` reste nécess
 
 ## Repères d'interface
 
-- Filtre « Boîtes » : personnelles (par défaut), organisationnelles, applicatives ; conservé dans l'adresse (`?type=ORG`, `?type=APP`). Hors BAL personnelles, la lecture se fait à la boîte (T4) ; les blocs propres aux praticiens (profession, mode, couverture, annuaire T3) restent affichés, grisés. Pour les applicatives, la carte montre par défaut le nombre de BAL qui envoient.
+- Filtre « Boîtes » : personnelles (par défaut), organisationnelles, applicatives ; conservé dans l'adresse (`?type=ORG`, `?type=APP`). Hors BAL personnelles, la lecture se fait à la boîte (T4) ; les blocs propres aux praticiens (profession, mode, couverture, annuaire T3) sont masqués, les sélecteurs profession et mode grisés. Pour les applicatives, la carte montre par défaut le nombre de BAL qui envoient.
 - Accueil : « Boîtes inactives qui reçoivent encore des messages » (T4 tous types, T3) et « D'où viennent les messages » (messages émis par type de BAL, par fenêtre). Page Méthode : volume mensuel national de messages émis (Q1).
 
 Un bandeau « bêta » rappelle en haut de page que le tableau de bord est en construction. Les lectures proposées ne
