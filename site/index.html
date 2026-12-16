@@ -107,9 +107,7 @@ p{margin:0}
 }
 @media (max-width:899px){.topbar-in{gap:8px 12px}.brand a.home{flex:none}.btn-filtres .sum{display:none}.filterbar .ctrl select{max-width:none;width:100%}}
 @media (min-width:600px) and (max-width:899px){.btn-filtres .sum{display:inline}}
-@media (max-width:420px){.filterbar .controls{grid-template-columns:minmax(0,1fr)} .brand .crumb{display:none} .toplinks{gap:10px} .toplinks .lnk-long{display:none}}
-.toplinks .lnk-short{display:none}
-@media (max-width:420px){.toplinks .lnk-short{display:inline}}
+@media (max-width:420px){.filterbar .controls{grid-template-columns:minmax(0,1fr)} .brand .crumb{display:none}}
 .ctrl select{font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--hair-2);border-radius:6px;padding:5px 28px 5px 9px;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 14px) 55%,calc(100% - 9px) 55%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;max-width:230px}
 .seg{display:inline-flex;border:1px solid var(--hair-2);border-radius:6px;overflow:hidden}
 .seg button{background:var(--surface);border:0;padding:5px 11px;font-size:.875rem;cursor:pointer;color:var(--ink-2)}
@@ -360,7 +358,6 @@ th[aria-sort="ascending"] button.sort::after{content:" ▲"} th[aria-sort="desce
     </div>
     <div class="toplinks">
       <button type="button" class="btn-filtres" id="btn-filtres" aria-expanded="false" aria-controls="controls"><span aria-hidden="true">☰</span> Filtres</button>
-      <a class="small" href="#/methode"><span class="lnk-long">Méthode et limites</span><span class="lnk-short">Méthode</span></a>
     </div>
   </div>
   <div class="filterbar">
