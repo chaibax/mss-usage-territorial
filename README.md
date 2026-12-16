@@ -43,7 +43,7 @@ D3 7.9.0 est chargé depuis cdnjs en version épinglée. Aucun stockage navigate
    Le script s'arrête (code de sortie non nul) si un fichier obligatoire manque ou si un contrôle de cohérence échoue :
    totaux de BAL personnelles identiques entre T1, T1N, T1I, T3, T4, Q3, Q4 et le contrôle 0.7 pour chaque fenêtre,
    total des BAL et BAL actives conformes au contrôle 0.7, E1 = T4 couloir Hôpital, E3 = inactives E1 au point zéro.
-4. Pour la livraison n°4 seulement : `python3 scripts/test_acceptance.py site/data` (19 contrôles d'acceptation).
+4. Pour la livraison n°4 seulement : `python3 scripts/test_acceptance.py site/data` (28 contrôles d’acceptation, dont messages par type de BAL, BAL inactives qui reçoivent, Q1 mensuel).
 
 Les nouvelles fenêtres (2026M11, 2026M12…) et les lignes E3 postérieures au point zéro sont prises en compte sans
 modifier le site : la dernière fenêtre, le point zéro et la fenêtre de E1 sont lus dans `meta.json`.
@@ -60,6 +60,9 @@ netlify deploy --prod --no-build --dir=site   # production
 Le `netlify.toml` publie le dossier `site/`. L'option `--no-build` reste nécessaire tant que le projet Netlify garde une commande de build `hugo` dans ses réglages : le site est statique, rien n'est à construire.
 
 ## Repères d'interface
+
+- Filtre « Boîtes » : personnelles (par défaut), organisationnelles, applicatives ; conservé dans l'adresse (`?type=ORG`, `?type=APP`). Hors BAL personnelles, la lecture se fait à la boîte (T4) ; les blocs propres aux praticiens (profession, mode, couverture, annuaire T3) restent affichés, grisés. Pour les applicatives, la carte montre par défaut le nombre de BAL qui envoient.
+- Accueil : « Boîtes inactives qui reçoivent encore des messages » (T4 tous types, T3) et « D'où viennent les messages » (messages émis par type de BAL, par fenêtre). Page Méthode : volume mensuel national de messages émis (Q1).
 
 Un bandeau « bêta » rappelle en haut de page que le tableau de bord est en construction. Les lectures proposées ne
 félicitent jamais un territoire : au-dessus de la médiane, la formule est « consolider et poursuivre l'effort », la

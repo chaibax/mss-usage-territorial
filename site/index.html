@@ -166,6 +166,10 @@ td .sub{display:block;color:var(--muted);font-size:.78rem;white-space:nowrap}
 tr.hl td{background:var(--accent-soft)}
 tbody tr:hover td{background:var(--surface-2)}
 tr.hl:hover td{background:var(--accent-soft)}
+th.hlc,td.hlc{background:var(--accent-soft)}
+.peronly{position:relative;border:1px dashed var(--hair-2);border-radius:12px;padding:6px}
+.peronly-note{display:inline-flex;gap:6px;align-items:center;margin:2px 6px 8px;font-size:.85rem;font-weight:500;color:var(--ink-2);background:var(--surface-2);border-radius:999px;padding:2px 10px}
+.peronly-in{opacity:.42;filter:grayscale(1);pointer-events:none;user-select:none}
 
 /* ---------- charts ---------- */
 svg{display:block;max-width:100%;height:auto;font-family:var(--sans)}
@@ -342,11 +346,12 @@ th[aria-sort="ascending"] button.sort::after{content:" ▲"} th[aria-sort="desce
         <select id="sel-lecture" aria-label="Lecture : par profession ou par couloir"></select>
       </label>
       <button type="button" class="help" id="btn-help" aria-haspopup="dialog" title="Ce qu’est un couloir" aria-label="Aide : ce qu’est un couloir">?</button>
-      <div class="ctrl" id="ctrl-bal" role="group" aria-label="Type de boîte" style="display:none">
+      <div class="ctrl" id="ctrl-bal" role="group" aria-label="Type de boîte">
         <span>Boîtes</span>
         <div class="seg" id="seg-bal">
           <button type="button" data-bal="per" aria-pressed="true" title="Boîtes personnelles, rattachées à un professionnel">Personnelles</button>
           <button type="button" data-bal="org" aria-pressed="false" title="Boîtes organisationnelles : boîtes de service, de secrétariat ou de pôle, sans titulaire">Organisationnelles</button>
+          <button type="button" data-bal="app" aria-pressed="false" title="Boîtes applicatives : boîtes utilisées par un logiciel (laboratoire, dossier patient hospitalier, radiologie) pour envoyer des documents automatiquement">Applicatives</button>
         </div>
       </div>
       <div class="ctrl" role="group" aria-label="Signal d'activité">
@@ -443,7 +448,28 @@ const ratio = (a, b) => (b > 0 ? a / b : null);
 /* ------------------------------------------------------------------ */
 const PROF_DEFAUT = 'Toutes professions';
 const state = { prof: PROF_DEFAUT, mode: 'tous', metric: 'penetration', signal: 'emission', couloir: 'tous', bal: 'per', maille: 'dept', fin: null, carte: 'lecture', route: { kind: 'home' } };
-const COULOIR_BY_KEY = k => COULOIR_GROUPES.find(g => g.key === k);
+const COULOIR_ALL = { key: '_all', label: '', match: () => true };
+const COULOIR_BY_KEY = k => (k === '_all' ? COULOIR_ALL : COULOIR_GROUPES.find(g => g.key === k));
+/* Type de BAL : personnelles (par défaut), organisationnelles, applicatives. Hors BAL personnelles,
+   la lecture se fait à la boîte (T4), tous couloirs ou un couloir ; les blocs propres aux praticiens sont grisés. */
+const TYPES = ['PER', 'ORG', 'APP'];
+const TYPE_OF = { per: 'PER', org: 'ORG', app: 'APP' };
+const TYPE_LAB = { PER: 'personnelles', ORG: 'organisationnelles', APP: 'applicatives' };
+const TYPE_LAB1 = { PER: 'Personnelles', ORG: 'Organisationnelles', APP: 'Applicatives' };
+const TYPE_ADJ = { PER: 'personnel', ORG: 'organisationnel', APP: 'applicatif' };
+const PER_ONLY = 'Disponible pour les BAL personnelles uniquement';
+function selT() { return TYPE_OF[state.bal] || 'PER'; }
+function autreT() { return state.bal === 'per' ? 'ORG' : 'PER'; }
+function boxReading() { return state.couloir !== 'tous' || state.bal !== 'per'; }
+function clKey() { return state.couloir !== 'tous' ? state.couloir : '_all'; }
+function hasCl() { return state.couloir !== 'tous'; }
+/* « du couloir hôpital » ou rien en lecture tous couloirs */
+function duCl() { return hasCl() ? ' du couloir ' + couloirLabel().toLowerCase() : ''; }
+/* Bloc réservé aux BAL personnelles : grisé, jamais masqué, quand un autre type est choisi */
+function perOnly(html) {
+  if (state.bal === 'per') return html;
+  return '<div class="peronly" aria-disabled="true"><p class="peronly-note"><span aria-hidden="true">⊘</span> ' + PER_ONLY + '</p><div class="peronly-in" inert>' + html + '</div></div>';
+}
 const METRIC_LABEL = { penetration: 'Couverture en émetteurs', usage: 'Usage des équipés', connexion: 'Boîtes actives (émission ou connexion)' };
 const METRIC_SHORT = { penetration: 'couverture en émetteurs', usage: 'usage des équipés', connexion: 'part des boîtes actives (émission ou connexion)' };
 let DATA = null, GEO = null, NAT_COMPLET = null;
@@ -462,13 +488,19 @@ let franceTerr = null;
    Les couloirs ne sont pas ventilés par profession ni par mode d'exercice dans la livraison. */
 function cind(bloc, key) {
   const g = COULOIR_BY_KEY(key);
-  const o = { PER: { t: 0, p: 0, f: 0 }, ORG: { t: 0, p: 0, f: 0 }, parcPER: 0, parcORG: 0 };
+  const z = () => ({ t: 0, p: 0, f: 0, i: 0, d: 0, dn: false, e: 0, r: 0 });
+  const o = { PER: z(), ORG: z(), APP: z(), parc: { PER: 0, ORG: 0, APP: 0 } };
   (bloc.couloirs || []).forEach(c => {
-    const t = c.type_bal === 'ORG' ? 'ORG' : 'PER';
-    if (t === 'PER') o.parcPER += c.total_bal; else o.parcORG += c.total_bal;
+    const t = c.type_bal;
+    if (!o[t]) return;
+    o.parc[t] += c.total_bal;
     if (!g.match(c.couloir)) return;
-    o[t].t += c.total_bal; o[t].p += c.bal_actives_plancher; o[t].f += c.bal_actives_plafond;
+    const x = o[t];
+    x.t += c.total_bal; x.p += c.bal_actives_plancher; x.f += c.bal_actives_plafond; x.i += c.bal_inactives || 0;
+    if (c.bal_inactives_destinataires != null) { x.d += c.bal_inactives_destinataires; x.dn = true; }
+    x.e += c.lignes_emises || 0; x.r += c.lignes_recues || 0;
   });
+  o.parcPER = o.parc.PER; o.parcORG = o.parc.ORG;
   /* Repères sur les boîtes personnelles, toujours disponibles (fenêtre d'aide, comparaisons) */
   o.plancher = o.PER.t >= SEUIL ? ratio(o.PER.p, o.PER.t) : null;
   o.plafond = o.PER.t >= SEUIL ? ratio(o.PER.f, o.PER.t) : null;
@@ -476,13 +508,14 @@ function cind(bloc, key) {
   o.orgPlancher = o.ORG.t >= SEUIL ? ratio(o.ORG.p, o.ORG.t) : null;
   o.orgPlafond = o.ORG.t >= SEUIL ? ratio(o.ORG.f, o.ORG.t) : null;
   /* Type de boîte retenu par le filtre : c'est lui qui porte le chiffre principal, la carte et le classement */
-  o.sel = state.bal === 'org' ? o.ORG : o.PER;
-  o.autre = state.bal === 'org' ? o.PER : o.ORG;
+  const S = selT(), A = autreT();
+  o.sel = o[S];
+  o.autre = o[A];
   o.masked = o.sel.t < SEUIL;
   o.pl = o.masked ? null : ratio(o.sel.p, o.sel.t);
   o.pf = o.masked ? null : ratio(o.sel.f, o.sel.t);
   o.autrePl = o.autre.t >= SEUIL ? ratio(o.autre.p, o.autre.t) : null;
-  o.poidsSel = ratio(o.sel.t, state.bal === 'org' ? o.parcORG : o.parcPER);
+  o.poidsSel = ratio(o.sel.t, o.parc[S]);
   return o;
 }
 
@@ -498,7 +531,7 @@ function ind(bloc, prof, mode) {
   const maskedT = denomKO || ins < SEUIL;
   return {
     masked, maskedT, denomKO, n, t, ins,
-    cl: state.couloir !== 'tous' ? cind(bloc, state.couloir) : null,
+    cl: boxReading() ? cind(bloc, clKey()) : null,
     usage: masked ? null : ratio(n.praticiens_emetteurs, n.praticiens_detenteurs),
     plancher: masked ? null : ratio(n.bal_actives_plancher, n.total_bal_per),
     plafond: masked ? null : ratio(n.bal_actives_plafond, n.total_bal_per),
@@ -537,10 +570,14 @@ function mediansCouloir(key) {
   medCouloirCache.set(ck, m); return m;
 }
 function couloirDiag(bloc) {
-  const c = cind(bloc, state.couloir), m = mediansCouloir(state.couloir), lab = couloirLabel().toLowerCase();
+  const c = cind(bloc, clKey()), m = mediansCouloir(clKey()), lab = couloirLabel().toLowerCase();
   const cx = state.signal === 'connexion';
   const v = cx ? c.pf : c.pl, med = cx ? m.pf : m.pl;
-  if (v == null || med == null) return { label: 'effectifs insuffisants', phrase: 'Les boîtes ' + balLabel() + ' du couloir ' + lab + ' sont trop peu nombreuses sur ce territoire pour proposer une lecture.' };
+  if (v == null || med == null) return { label: 'effectifs insuffisants', phrase: 'Les boîtes ' + balLabel() + duCl() + ' sont trop peu nombreuses sur ce territoire pour proposer une lecture.' };
+  if (!hasCl()) {
+    const ph = fmtPct(v) + ' des boîtes ' + balLabel() + ' du territoire ' + (cx ? 'ont émis ou se sont connectées' : 'ont émis au moins un message') + ' sur la fenêtre, contre une médiane de ' + fmtPct(med) + ' dans les départements de métropole.';
+    return v >= med ? { label: 'au-dessus de la médiane', phrase: ph } : { label: 'en dessous de la médiane', phrase: ph };
+  }
   const hiA = v >= med, hiP = c.poidsSel != null && m.poids != null && c.poidsSel >= m.poids;
   const part = 'Le couloir ' + lab + ' pèse ' + fmtPct(c.poidsSel, 0) + ' du parc ' + balAdj() + ' du territoire, contre une médiane de ' + fmtPct(m.poids, 0) + ' dans les départements de métropole, et ' + fmtPct(v) + ' de ses boîtes ' + balLabel() + ' sont actives, contre ' + fmtPct(med) + '. ';
   if (hiP && hiA) return { label: 'couloir installé, effort à poursuivre', phrase: part + 'Ce couloir est à la fois bien implanté et plus actif que la médiane, mais une large part de ses boîtes reste sans émission mesurée : l’effort est à poursuivre.' };
@@ -551,15 +588,15 @@ function couloirDiag(bloc) {
 function couloirDeptTable(depts, hlCode) {
   const lab = couloirLabel().toLowerCase();
   const rows = depts.map(d => {
-    const c = cind(d, state.couloir);
+    const c = cind(d, clKey());
     return '<tr' + (d.code === hlCode ? ' class="hl"' : '') + '><td><a href="' + hrefFor({ kind: 'dept', code: d.code }) + '">' + esc(d.nom) + '</a> <span class="muted">' + d.code + '</span></td>' +
       '<td class="num">' + fmtInt(c.sel.t) + '</td>' +
-      '<td class="num">' + (c.poidsSel == null ? 'n. d.' : fmtPct(c.poidsSel)) + '</td>' +
+      '<td class="num">' + (hasCl() ? (c.poidsSel == null ? 'n. d.' : fmtPct(c.poidsSel)) : fmtInt(c.sel.e)) + '</td>' +
       '<td class="num">' + (c.masked ? '< ' + SEUIL : fmtPct(c.pl) + '<span class="sub">' + fmtInt(c.sel.p) + ' boîtes</span>') + '</td>' +
       '<td class="num">' + (c.masked ? '< ' + SEUIL : fmtPct(c.pf) + '<span class="sub">' + fmtInt(c.sel.f) + ' boîtes</span>') + '</td>' +
       '<td class="num">' + fmtInt(c.autre.t) + (c.autrePl == null ? '' : '<span class="sub">' + fmtPct(c.autrePl) + ' ont émis</span>') + '</td></tr>';
   }).join('');
-  return '<div class="tblwrap"><table><thead><tr><th>Département</th><th>Boîtes ' + balLabel() + ', couloir ' + esc(lab) + '</th><th>Part du parc</th><th>Ont émis</th><th>Émission ou connexion</th><th>Boîtes ' + balLabelAutre() + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  return '<div class="tblwrap"><table><thead><tr><th>Département</th><th>Boîtes ' + balLabel() + (hasCl() ? ', couloir ' + esc(lab) : '') + '</th><th>' + (hasCl() ? 'Part du parc' : 'Messages émis') + '</th><th>Ont émis</th><th>Émission ou connexion</th><th>Boîtes ' + balLabelAutre() + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 
 const medCache = new Map();
@@ -614,14 +651,15 @@ function parseHash() {
   const q = new URLSearchParams(qs || '');
   state.couloir = (q.get('c') && COULOIR_BY_KEY(q.get('c'))) ? q.get('c') : 'tous';
   /* Lecture par couloir et lecture par profession s'excluent : les couloirs ne sont pas ventilés par profession. */
+  state.bal = TYPE_OF[(q.get('type') || '').toUpperCase() === 'ORG' ? 'org' : (q.get('type') || '').toUpperCase() === 'APP' ? 'app' : ''] ? ((q.get('type') || '').toLowerCase()) : (q.get('b') === 'org' ? 'org' : 'per');
   state.prof = (state.couloir === 'tous' && q.get('p') && DATA.national_complet[q.get('p')]) ? q.get('p') : PROF_DEFAUT;
   state.mode = (state.couloir === 'tous' && q.get('m') && MODES.includes(q.get('m'))) ? q.get('m') : 'tous';
   state.metric = q.get('i') === 'usage' ? 'usage' : 'penetration';
   state.signal = q.get('s') === 'connexion' ? 'connexion' : 'emission';
   state.maille = q.get('g') === 'region' ? 'region' : 'dept';
   state.fin = (q.get('f') && META.fenetres.some(w => w.fin === q.get('f'))) ? q.get('f') : META.derniere;
-  state.carte = CARTES[q.get('k')] ? q.get('k') : 'lecture';
-  state.bal = (state.couloir !== 'tous' && q.get('b') === 'org') ? 'org' : 'per';
+  state.carte = CARTES[q.get('k')] ? q.get('k') : carteDefaut();
+  if (CARTES[state.carte].per && state.bal !== 'per') state.carte = carteDefaut();
   const parts = path.split('/').filter(Boolean);
   if (parts[0] === 'dept' && parts[1] && byCode.has(parts[1])) return { kind: 'dept', code: parts[1] };
   if (parts[0] === 'region' && parts[1] && DATA.regions[parts[1]]) return { kind: 'region', code: parts[1] };
@@ -637,14 +675,14 @@ function hrefFor(route) {
   if (route.kind === 'methode') p = '#/methode';
   const q = new URLSearchParams();
   if (state.fin && state.fin !== META.derniere) q.set('f', state.fin);
-  if (state.carte !== 'lecture') q.set('k', state.carte);
+  if (state.carte !== carteDefaut()) q.set('k', state.carte);
   if (state.couloir === 'tous' && state.prof !== PROF_DEFAUT) q.set('p', state.prof);
   if (state.couloir === 'tous' && state.mode !== 'tous') q.set('m', state.mode);
   if (state.metric !== 'penetration') q.set('i', state.metric);
   if (state.signal !== 'emission') q.set('s', state.signal);
   if (state.couloir !== 'tous') q.set('c', state.couloir);
   if (state.maille !== 'dept') q.set('g', state.maille);
-  if (state.couloir !== 'tous' && state.bal === 'org') q.set('b', state.bal);
+  if (state.bal !== 'per') q.set('type', selT());
   const s = q.toString();
   return p + (s ? '?' + s : '');
 }
@@ -749,12 +787,17 @@ function initControls() {
   document.querySelectorAll('#seg-bal button').forEach(b => b.addEventListener('click', () => { state.bal = b.dataset.bal; go(state.route); }));
 }
 function syncControls() {
-  const cl = state.couloir !== 'tous';
+  const cl = boxReading();
   document.getElementById('sel-fin').value = state.fin;
-  document.getElementById('sel-lecture').value = cl ? 'c:' + state.couloir : 'p:' + state.prof;
+  /* Profession et mode : propres aux BAL personnelles, grisés (jamais masqués) pour les autres types */
+  const perOnlyCtl = state.bal !== 'per';
+  document.querySelectorAll('#sel-lecture option[value^="p:"]').forEach(o => { o.disabled = perOnlyCtl && o.value !== 'p:' + PROF_DEFAUT; });
+  const lecLab = document.getElementById('sel-lecture');
+  lecLab.title = perOnlyCtl ? 'Profession : ' + PER_ONLY.toLowerCase() + '. Le couloir reste disponible.' : '';
+  document.getElementById('seg-mode').title = perOnlyCtl ? PER_ONLY : '';
+  document.getElementById('sel-lecture').value = state.couloir !== 'tous' ? 'c:' + state.couloir : 'p:' + (perOnlyCtl ? PROF_DEFAUT : state.prof);
   /* Le mode d'exercice et l'indicateur ne s'appliquent pas à une lecture par couloir. */
   document.querySelectorAll('#seg-mode button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)); b.disabled = cl; });
-  document.getElementById('ctrl-bal').style.display = cl ? '' : 'none';
   document.querySelectorAll('#seg-bal button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bal === state.bal)));
   document.querySelectorAll('#seg-signal button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.signal === state.signal)));
   /* La connexion n'est connue qu'à la boîte : le choix pénétration / équipés actifs ne s'applique pas à ce signal */
@@ -765,39 +808,45 @@ function syncControls() {
    avec le signal connexion, part des boîtes actives (plafond) ; sinon, la couverture n'existe que
    pour les professions dont le dénominateur est territorialisé. */
 function effectiveMetric() {
-  if (state.couloir !== 'tous') return 'couloir';
+  if (boxReading()) return 'couloir';
   if (state.signal === 'connexion') return 'connexion';
   if (state.metric !== 'penetration') return 'usage';
   if (!denomOK(state.prof)) return 'usage';
   return 'penetration';
 }
 function couloirNote() {
-  if (state.couloir === 'tous') return '';
-  return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Filtre couloir : le couloir est celui de la structure à laquelle la boîte est rattachée dans l’annuaire, pas la profession de son titulaire. La lecture se fait donc <b>à la boîte, toutes professions confondues</b>, sur le seul parc territorialisé : le chiffre mis en avant, la carte et le classement portent sur les boîtes ' + balLabel() + ' du couloir ' + esc(couloirLabel().toLowerCase()) + ' qui sont actives. ' + (state.bal === 'org' ? 'Une boîte organisationnelle est une boîte de service, de secrétariat ou de pôle : elle n’a pas de titulaire, et on ne sait pas combien de professionnels s’en servent. ' : '') + 'Ni la couverture en titulaires ni la couverture en émetteurs ne sont calculables ici, faute de dénombrement des praticiens par couloir. Les sélecteurs de profession et de mode continuent de piloter le reste de la page.</span></div>';
+  if (!hasCl()) {
+    if (state.bal === 'per') return '';
+    return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Boîtes ' + balLabel() + ' : la lecture se fait <b>à la boîte</b>, sur le seul parc territorialisé, tous couloirs confondus. ' +
+      (state.bal === 'org' ? 'Une boîte organisationnelle est une boîte de service, de secrétariat ou de pôle : elle n’a pas de titulaire, et on ne sait pas combien de professionnels s’en servent. ' :
+        'Une boîte applicative est utilisée par un logiciel (laboratoire, dossier patient hospitalier, radiologie) pour envoyer des documents automatiquement. Ces boîtes sont peu nombreuses dans chaque département : les taux calculés sur moins de ' + SEUIL + ' boîtes sont masqués, et le détail par couloir se lit au niveau régional et national. ') +
+      'Les indicateurs par profession, par mode d’exercice, la couverture et la qualité de l’annuaire par territoire ne concernent que les BAL personnelles : ces blocs restent affichés, grisés.</span></div>';
+  }
+  return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Filtre couloir : le couloir est celui de la structure à laquelle la boîte est rattachée dans l’annuaire, pas la profession de son titulaire. La lecture se fait donc <b>à la boîte, toutes professions confondues</b>, sur le seul parc territorialisé : le chiffre mis en avant, la carte et le classement portent sur les boîtes ' + balLabel() + ' du couloir ' + esc(couloirLabel().toLowerCase()) + ' qui sont actives. ' + (state.bal === 'org' ? 'Une boîte organisationnelle est une boîte de service, de secrétariat ou de pôle : elle n’a pas de titulaire, et on ne sait pas combien de professionnels s’en servent. ' : state.bal === 'app' ? 'Une boîte applicative est utilisée par un logiciel pour envoyer des documents automatiquement. ' : '') + 'Ni la couverture en titulaires ni la couverture en émetteurs ne sont calculables ici, faute de dénombrement des praticiens par couloir. Les sélecteurs de profession et de mode continuent de piloter le reste de la page.</span></div>';
 }
 function signalNote() {
   if (state.signal !== 'connexion') return '';
   return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>Signal connexion : une boîte personnelle est comptée active si elle a émis ou si elle s’est connectée depuis le début de la fenêtre, relèves automatiques comprises. La connexion n’est connue qu’à la boîte, pas au praticien : la couverture et l’usage des équipés ne se calculent pas sur ce signal, l’indicateur mis en avant est la part des boîtes actives.</span></div>';
 }
 function fallbackNote() {
-  if (state.couloir !== 'tous' || state.signal === 'connexion') return '';
+  if (boxReading() || state.signal === 'connexion') return '';
   if (state.metric !== 'penetration' || effectiveMetric() === 'penetration') return '';
   return '<div class="info-line"><span class="ic" aria-hidden="true">i</span><span>La couverture n’est pas disponible ici : ' + DENOM_ND + '. L’indicateur affiché est l’usage des équipés.</span></div>';
 }
 function couloirLabel() { const g = COULOIR_BY_KEY(state.couloir); return g ? g.label : ''; }
-function balLabel() { return state.bal === 'org' ? 'organisationnelles' : 'personnelles'; }
-function balLabelAutre() { return state.bal === 'org' ? 'personnelles' : 'organisationnelles'; }
+function balLabel() { return TYPE_LAB[selT()]; }
+function balLabelAutre() { return TYPE_LAB[autreT()]; }
 /* « parc » est masculin : parc personnel, parc organisationnel */
-function balAdj() { return state.bal === 'org' ? 'organisationnel' : 'personnel'; }
+function balAdj() { return TYPE_ADJ[selT()]; }
 function mLabel() {
   const m = effectiveMetric();
   if (m !== 'couloir') return METRIC_LABEL[m];
-  return 'Boîtes ' + balLabel() + ' actives du couloir ' + couloirLabel().toLowerCase() + (state.signal === 'connexion' ? ' (émission ou connexion)' : ' (émission)');
+  return 'Boîtes ' + balLabel() + ' actives' + duCl() + (state.signal === 'connexion' ? ' (émission ou connexion)' : ' (émission)');
 }
 function mShort() {
   const m = effectiveMetric();
   if (m !== 'couloir') return METRIC_SHORT[m];
-  return 'part des boîtes ' + balLabel() + ' actives du couloir ' + couloirLabel().toLowerCase();
+  return 'part des boîtes ' + balLabel() + ' actives' + duCl();
 }
 function metricValue(i) {
   const m = effectiveMetric();
@@ -806,7 +855,7 @@ function metricValue(i) {
 }
 function metricNum(i) {
   const m = effectiveMetric();
-  if (m === 'couloir') return fmtInt(state.signal === 'connexion' ? i.cl.sel.f : i.cl.sel.p) + ' sur ' + fmtInt(i.cl.sel.t) + ' boîtes ' + balLabel() + ' du couloir';
+  if (m === 'couloir') return fmtInt(state.signal === 'connexion' ? i.cl.sel.f : i.cl.sel.p) + ' sur ' + fmtInt(i.cl.sel.t) + ' boîtes ' + balLabel() + duCl();
   if (m === 'connexion') return fmtInt(i.n.bal_actives_plafond) + ' sur ' + fmtInt(i.n.total_bal_per) + ' boîtes';
   return m === 'penetration' ? fmtInt(i.t.praticiens_emetteurs) + ' sur ' + fmtInt(i.ins) + ' praticiens du territoire' : fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ' détenteurs';
 }
@@ -840,9 +889,9 @@ function renderMentions() {
 function crumb(html) { document.getElementById('crumb').innerHTML = html; }
 function profLabel() { return PROF_PLURAL[state.prof]; }
 function modeSuffix() { return state.mode === 'tous' ? '' : ' ' + MODE_LABEL[state.mode]; }
-function subjectLabel() { return state.couloir !== 'tous' ? 'boîtes du couloir ' + couloirLabel().toLowerCase() : profLabel() + modeSuffix(); }
-function diagSubject() { return state.couloir !== 'tous' ? 'couloir ' + couloirLabel().toLowerCase() : PROF_PLURAL[state.prof] + ' tous modes'; }
-function blocDiag(bloc) { return state.couloir !== 'tous' ? couloirDiag(bloc) : diagnostic(bloc, state.prof); }
+function subjectLabel() { return boxReading() ? 'boîtes ' + balLabel() + duCl() : profLabel() + modeSuffix(); }
+function diagSubject() { return boxReading() ? 'boîtes ' + balLabel() + duCl() : PROF_PLURAL[state.prof] + ' tous modes'; }
+function blocDiag(bloc) { return boxReading() ? couloirDiag(bloc) : diagnostic(bloc, state.prof); }
 
 /* Bandeau de limites, mot pour mot depuis meta.limites */
 function limitsHTML(open) {
@@ -885,24 +934,27 @@ function renderHome(app) {
   const nat = DATA.national_complet;
   const i = ind(NAT_COMPLET, state.prof, state.mode);
   const sigCx = state.signal === 'connexion';
-  const sigCl = state.couloir !== 'tous';
+  const sigCl = boxReading();
   const cl = sigCl ? ind(franceTerr, state.prof, state.mode).cl : null;
   const clAct = sigCl ? (sigCx ? cl.pf : cl.pl) : null;
   const clNum = sigCl ? (sigCx ? cl.sel.f : cl.sel.p) : null;
   const heroPen = !sigCx && !sigCl && state.metric === 'penetration' && state.mode === 'tous' && i.penetration != null;
   const penDispo = state.mode === 'tous' && i.penetration != null;
   const hero = sigCl
-    ? '<div><div class="hero-num tab">' + fmtPct(clAct) + '</div><div class="hero-lab"><b>Boîtes ' + balLabel() + ' actives du couloir ' + esc(couloirLabel().toLowerCase()) + '</b> : part des boîtes ' + balLabel() + ' rattachées à une structure de ce couloir qui ' + (sigCx ? 'ont émis ou se sont connectées ' + surFenetre() : 'ont émis au moins un message ' + surFenetre()) + ' (' + fmtInt(clNum) + ' sur ' + fmtInt(cl.sel.t) + '), parc territorialisé' + (state.bal === 'org' ? '' : ', toutes professions') + '.</div></div>'
+    ? '<div><div class="hero-num tab">' + fmtPct(clAct) + '</div><div class="hero-lab"><b>Boîtes ' + balLabel() + ' actives' + esc(duCl()) + '</b> : part des boîtes ' + balLabel() + (hasCl() ? ' rattachées à une structure de ce couloir' : '') + ' qui ' + (sigCx ? 'ont émis ou se sont connectées ' + surFenetre() : 'ont émis au moins un message ' + surFenetre()) + ' (' + fmtInt(clNum) + ' sur ' + fmtInt(cl.sel.t) + '), parc territorialisé' + (state.bal === 'per' ? ', toutes professions' : '') + '.</div></div>'
     : sigCx
     ? '<div><div class="hero-num tab">' + fmtPct(i.plafond) + '</div><div class="hero-lab"><b>Boîtes actives, signal connexion</b> : part des boîtes personnelles des ' + esc(subjectLabel()) + ' qui ont émis ou se sont connectées ' + surFenetre() + ' (' + fmtInt(i.n.bal_actives_plafond) + ' sur ' + fmtInt(i.n.total_bal_per) + ').</div></div>'
     : heroPen
     ? '<div><div class="hero-num tab">' + fmtPct(i.penetration) + '</div><div class="hero-lab"><b>Couverture en émetteurs</b> : part des ' + esc(subjectLabel()) + ' du territoire (département d’inscription) qui ont émis au moins un message ' + surFenetre() + ' (' + fmtInt(i.t.praticiens_emetteurs) + ' sur ' + fmtInt(i.ins) + ').</div></div>'
     : '<div><div class="hero-num tab">' + fmtPct(i.usage) + '</div><div class="hero-lab"><b>Usage des équipés</b> : part des ' + esc(subjectLabel()) + ' équipés d’une boîte personnelle qui ont émis au moins un message ' + surFenetre() + ' (' + fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ').' + (state.metric === 'penetration' ? ' La couverture n’est pas disponible pour cette profession.' : '') + '</div></div>';
   const kpisCouloir = () =>
-    kpi(fmtPct(sigCx ? cl.pl : cl.pf), sigCx ? 'des boîtes ' + balLabel() + ' du couloir ont émis (' + fmtInt(cl.sel.p) + '), signal émetteurs' : 'actives au sens émission ou connexion (' + fmtInt(cl.sel.f) + ')') +
-    kpi(fmtInt(cl.sel.t), 'boîtes ' + balLabel() + ' du couloir, soit ' + fmtPct(cl.poidsSel, 0) + ' du parc ' + balAdj() + ' territorialisé') +
-    kpi(fmtInt(cl.autre.t), 'boîtes ' + balLabelAutre() + ' du même couloir') +
-    kpi(cl.autrePl == null ? 'n. d.' : fmtPct(cl.autrePl), 'des boîtes ' + balLabelAutre() + ' du couloir ont émis (' + fmtInt(cl.autre.p) + ')');
+    kpi(fmtPct(sigCx ? cl.pl : cl.pf), sigCx ? 'des boîtes ' + balLabel() + esc(duCl()) + ' ont émis (' + fmtInt(cl.sel.p) + '), signal émetteurs' : 'actives au sens émission ou connexion (' + fmtInt(cl.sel.f) + ')') +
+    (hasCl() ? kpi(fmtInt(cl.sel.t), 'boîtes ' + balLabel() + ' du couloir, soit ' + fmtPct(cl.poidsSel, 0) + ' du parc ' + balAdj() + ' territorialisé')
+      : kpi(fmtInt(cl.sel.t), 'boîtes ' + balLabel() + ' au parc territorialisé')) +
+    (hasCl() ? kpi(fmtInt(cl.autre.t), 'boîtes ' + balLabelAutre() + ' du même couloir') +
+      kpi(cl.autrePl == null ? 'n. d.' : fmtPct(cl.autrePl), 'des boîtes ' + balLabelAutre() + ' du couloir ont émis (' + fmtInt(cl.autre.p) + ')')
+      : kpi(fmtInt(cl.sel.e), 'messages émis par ces boîtes ' + surFenetre()) +
+      kpi(cl.sel.dn ? fmtInt(cl.sel.d) : 'n. d.', 'boîtes inactives qui reçoivent des messages' + (cl.sel.dn ? '' : ' (mesure disponible à partir de ' + esc(winLabel(META.fenetre_e1)) + ')')));
   const kpisConnexion = () =>
     kpi(fmtPct(i.plancher), 'des boîtes ont émis (' + fmtInt(i.n.bal_actives_plancher) + '), signal émetteurs') +
     (penDispo ? kpi(fmtPct(i.penetration), 'couverture en émetteurs, signal émetteurs (' + fmtInt(i.ins) + ' praticiens du territoire)') : kpi(fmtPct(i.usage), 'usage des équipés, signal émetteurs : ' + fmtInt(i.n.praticiens_emetteurs) + ' émetteurs sur ' + fmtInt(i.n.praticiens_detenteurs) + ' détenteurs')) +
@@ -914,7 +966,7 @@ function renderHome(app) {
   app.innerHTML =
     '<div class="stack">' +
     defsHTML() +
-    nationalBandHTML() +
+    perOnly(nationalBandHTML()) +
     nonTerrHTML() +
     '<section class="panel" aria-labelledby="h-nat"><div class="panel-h"><div><p class="eyebrow">France entière, parc complet</p><h1 id="h-nat">Usage réel de la messagerie sécurisée de santé, ' + esc(subjectLabel()) + '</h1></div><p class="sub">Fenêtre ' + esc(winLabel()) + '</p></div>' +
     '<div class="hero">' + hero +
@@ -925,14 +977,16 @@ function renderHome(app) {
     kpi(fmtInt(i.n.total_bal_per), 'boîtes personnelles (parc)') +
     kpi(fmtRange(i.plancher, i.plafond), 'boîtes actives, du plancher (émission) au plafond (émission ou connexion)')) +
     '</div></div>' +
-    (sigCl ? '<p class="lede small muted" style="margin-top:14px">Le couloir décrit l’activité de la structure à laquelle la boîte est rattachée dans l’annuaire MSSanté, selon la nomenclature des couloirs du Ségur du numérique en santé. Il ne dit rien de la profession du titulaire de la boîte : un médecin hospitalier et une secrétaire du même établissement relèvent du même couloir. La lecture est donc une lecture du parc de boîtes, utile pour suivre un déploiement par type de structure.</p>' :
+    (sigCl && !hasCl() ? '' : sigCl ? '<p class="lede small muted" style="margin-top:14px">Le couloir décrit l’activité de la structure à laquelle la boîte est rattachée dans l’annuaire MSSanté, selon la nomenclature des couloirs du Ségur du numérique en santé. Il ne dit rien de la profession du titulaire de la boîte : un médecin hospitalier et une secrétaire du même établissement relèvent du même couloir. La lecture est donc une lecture du parc de boîtes, utile pour suivre un déploiement par type de structure.</p>' :
     sigCx ? '<p class="lede small muted" style="margin-top:14px">Le signal connexion compte une boîte comme active dès qu’elle a émis ou qu’elle a été consultée depuis le début de la fenêtre, relèves automatiques par un logiciel comprises : c’est la borne haute de l’activité. Il n’existe qu’à la boîte, pas au praticien : la couverture et l’usage des équipés ne se calculent pas sur ce signal, d’où le sélecteur d’indicateur inactif. Pour une lecture par praticien, revenir au signal émetteurs.</p>' :
     '<p class="lede small muted" style="margin-top:14px">La couverture en émetteurs rapporte les émetteurs à l’ensemble des praticiens du territoire, équipés ou non, par département d’inscription ; elle n’est calculable que pour les médecins, les chirurgiens-dentistes et les masseurs-kinésithérapeutes. L’usage des équipés la complète : parmi ceux qui ont une boîte, combien s’en servent. Les praticiens France sont dédoublonnés ; additionner les modes d’exercice d’un territoire peut compter deux fois un praticien.</p>') +
     '</section>' +
     couloirNote() +
     fallbackNote() +
+    inactRecHTML() +
+    messagesHTML() +
     '<section class="panel" aria-labelledby="h-map"><div class="panel-h"><h2 id="h-map">' + carteLabel(state.carte) + (state.maille === 'region' ? ' par région' : ' par département') + ', ' + esc(winLabel()) + '</h2>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:8px 14px"><label class="ctrl"><span class="sub">Indicateur</span><select id="sel-carte">' + Object.keys(CARTES).map(k => '<option value="' + k + '"' + (k === state.carte ? ' selected' : '') + '>' + esc(k === 'evol' ? carteLabel(k) : CARTES[k].label) + '</option>').join('') + '</select></label>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px 14px"><label class="ctrl"><span class="sub">Indicateur</span><select id="sel-carte">' + Object.keys(CARTES).map(k => '<option value="' + k + '"' + (k === state.carte ? ' selected' : '') + (CARTES[k].per && state.bal !== 'per' ? ' disabled' : '') + '>' + esc(k === 'lecture' ? CARTES[k].label : carteLabel(k)) + (CARTES[k].per && state.bal !== 'per' ? ' (BAL personnelles uniquement)' : '') + '</option>').join('') + '</select></label>' +
     '<div class="ctrl"><span class="sub">Maille</span><div class="seg" id="seg-maille">' +
     '<button type="button" data-maille="dept" aria-pressed="' + (state.maille === 'dept') + '">Départements</button>' +
     '<button type="button" data-maille="region" aria-pressed="' + (state.maille === 'region') + '">Régions</button></div></div></div></div>' +
@@ -945,8 +999,104 @@ function renderHome(app) {
   drawMap(document.getElementById('map'), document.getElementById('map-legend'), { maille: state.maille, carte: state.carte });
   drawRegionBars(document.getElementById('regbars'));
   drawNationalCharts();
+  drawMessages();
   document.getElementById('sel-carte').addEventListener('change', ev => { state.carte = ev.target.value; go(state.route); });
   document.querySelectorAll('#seg-maille button').forEach(b => b.addEventListener('click', () => { state.maille = b.dataset.maille; go(state.route); }));
+}
+/* ---------- Boîtes inactives qui reçoivent encore des messages (France, tous types) ---------- */
+const nf1 = v => (v == null || !isFinite(v) ? 'n. d.' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(v));
+/* Effectifs par type de BAL d'un bloc (T4), tous couloirs */
+function parType(bloc) { const c = cind(bloc, '_all'); return { PER: c.PER, ORG: c.ORG, APP: c.APP }; }
+function inactRecHTML() {
+  const fr = blocOf('france', 'FR', state.fin), pt = parType(fr), Q = fr.qualite;
+  const dispo = TYPES.some(t => pt[t].dn);
+  const tot = TYPES.reduce((s, t) => s + pt[t].d, 0);
+  const box = (v, l, p) => '<div class="box"><span class="v tab">' + v + '</span><span class="l">' + l + '</span>' + (p ? '<span class="p">' + p + '</span>' : '') + '</div>';
+  return '<section class="panel" aria-labelledby="h-inrec"><div class="panel-h"><h2 id="h-inrec">Boîtes inactives qui reçoivent encore des messages</h2><p class="sub">France, ' + esc(winLabel()) + ', tous types de BAL</p></div>' +
+    (!dispo ? '<p class="small muted">Mesure disponible à partir de la fenêtre ' + esc(winLabel(META.fenetre_e1)) + '. Choisissez cette fenêtre pour l’afficher.</p>' :
+    '<div class="ann">' +
+    box(fmtInt(tot), 'boîtes inactives qui ont reçu au moins un message', TYPES.map(t => fmtInt(pt[t].d) + ' ' + TYPE_LAB[t]).join(', ')) +
+    box(fmtInt(Q.pub_sans_vie_sollicitees), 'dont adresses publiées à l’annuaire', 'BAL personnelles publiées, sans signe de vie, sollicitées' + (Q.pub_sans_signe_de_vie ? ' (' + fmtPct(ratio(Q.pub_sans_vie_sollicitees, Q.pub_sans_signe_de_vie)) + ' des ' + fmtInt(Q.pub_sans_signe_de_vie) + ' publiées sans signe de vie)' : '')) +
+    box(fmtInt(Q.pub_titulaire_non_actif), 'adresses publiées dont le titulaire n’est plus actif au RPPS', fmtPct(ratio(Q.pub_titulaire_non_actif, Q.bal_publiees)) + ' des ' + fmtInt(Q.bal_publiees) + ' adresses personnelles publiées') +
+    '</div><p class="small" style="margin-top:10px">Ces boîtes reçoivent des messages sans montrer de signe d’utilisation sur deux mois.</p>') +
+    '</section>';
+}
+
+/* ---------- D'où viennent les messages ---------- */
+let MSG_MODE = 'n';
+function messagesHTML() {
+  const fr = blocOf('france', 'FR', state.fin), pt = parType(fr);
+  const totE = TYPES.reduce((s, t) => s + pt[t].e, 0), totP = TYPES.reduce((s, t) => s + pt[t].p, 0);
+  let bio = { e: 0, p: 0 };
+  (fr.couloirs || []).forEach(c => { if (c.type_bal === 'APP' && c.couloir === 'Biologie médicale') { bio.e += c.lignes_emises || 0; bio.p += c.bal_actives_plancher; } });
+  const ord = ['APP', 'ORG', 'PER'];
+  const rows = ord.map(t => '<tr' + (t === selT() ? ' class="hl"' : '') + '><td>BAL ' + TYPE_LAB[t] + '</td><td class="num">' + fmtInt(pt[t].p) + '<span class="sub">sur ' + fmtInt(pt[t].t) + ' au parc</span></td>' +
+    '<td class="num">' + fmtPct(ratio(pt[t].p, totP)) + '</td><td class="num">' + fmtPct(ratio(pt[t].e, totE)) + '<span class="sub">' + fmtInt(pt[t].e) + ' messages</span></td>' +
+    '<td class="num">' + (pt[t].p >= SEUIL ? nf1(pt[t].e / pt[t].p / 2) : '< ' + SEUIL) + '</td></tr>').join('') +
+    '<tr><td><b>Ensemble</b></td><td class="num"><b>' + fmtInt(totP) + '</b></td><td class="num">100 %</td><td class="num">100 %<span class="sub">' + fmtInt(totE) + ' messages</span></td><td class="num">' + (totP ? nf1(totE / totP / 2) : 'n. d.') + '</td></tr>';
+  return '<section class="panel" aria-labelledby="h-msg"><div class="panel-h"><div><h2 id="h-msg">D’où viennent les messages</h2><p class="sub">messages émis par type de BAL, France, par fenêtre de deux mois</p></div>' +
+    '<div class="ctrl noprint"><span class="sub">Afficher</span><div class="seg" id="seg-msg"><button type="button" data-m="n" aria-pressed="' + (MSG_MODE === 'n') + '">Effectifs</button><button type="button" data-m="p" aria-pressed="' + (MSG_MODE === 'p') + '">Part</button></div></div></div>' +
+    '<p class="small" style="margin:0 0 10px;max-width:90ch">Les BAL applicatives envoient automatiquement des comptes rendus et des résultats. Elles représentent une faible part des boîtes qui envoient et la majorité des messages : le volume total renseigne surtout sur l’activité des logiciels.</p>' +
+    '<div id="ch-msg"></div>' +
+    '<h3 style="margin-top:16px">' + esc(winLabel()) + '</h3>' +
+    '<div class="tblwrap"><table><thead><tr><th>Type de BAL</th><th>BAL qui ont envoyé au moins un message</th><th>Part des BAL qui envoient</th><th>Part des messages émis</th><th>Messages par BAL et par mois</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="small" style="margin-top:10px">Couloir Biologie médicale : ses BAL applicatives ont émis ' + fmtInt(bio.e) + ' messages, soit <b>' + fmtPct(ratio(bio.e, totE)) + ' du total</b>, à partir de ' + fmtInt(bio.p) + ' boîtes.</p>' +
+    '<p class="small muted" style="margin-top:6px">Messages par BAL et par mois : messages émis sur la fenêtre divisés par le nombre de BAL qui ont envoyé au moins un message, puis par deux. Un message est une ligne d’échange : un même document envoyé à plusieurs destinataires peut compter plusieurs fois.</p>' +
+    '</section>';
+}
+function drawMessages() {
+  const el = document.getElementById('ch-msg');
+  if (!el) return;
+  document.querySelectorAll('#seg-msg button').forEach(b => b.addEventListener('click', () => {
+    MSG_MODE = b.dataset.m;
+    document.querySelectorAll('#seg-msg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.m === MSG_MODE)));
+    drawMessages0(el);
+  }));
+  drawMessages0(el);
+}
+function drawMessages0(el) {
+  const fins = FINS(), ord = ['PER', 'ORG', 'APP'], colr = { PER: 'var(--s1)', ORG: 'var(--s2)', APP: 'var(--s4)' };
+  const data = fins.map(f => { const pt = parType(blocOf('france', 'FR', f)); const o = { fin: f, tot: 0 }; ord.forEach(t => { o[t] = pt[t].e; o.tot += pt[t].e; }); return o; });
+  const pctMode = MSG_MODE === 'p';
+  const cw = Math.round(el.getBoundingClientRect().width) || 700;
+  const W = Math.max(320, Math.min(900, cw)), H = 260, mL = 56, mR = 12, mT = 14, mB = 32;
+  const x = d3.scaleBand().domain(fins).range([mL, W - mR]).padding(0.28);
+  const ymax = pctMode ? 1 : d3.max(data, d => d.tot) || 1;
+  const y = d3.scaleLinear().domain([0, ymax]).nice(5).range([H - mB, mT]);
+  const svg = d3.select(el).html('').append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('class', 'lines').attr('role', 'img')
+    .attr('aria-label', 'Messages émis par type de BAL, France, par fenêtre, ' + (pctMode ? 'en part' : 'en effectifs'));
+  const yf = pctMode ? (v => Math.round(v * 100) + ' %') : (v => d3.format('~s')(v).replace('M', ' M').replace('k', ' k'));
+  y.ticks(5).forEach(t => { svg.append('line').attr('class', 'grid').attr('x1', mL).attr('x2', W - mR).attr('y1', y(t)).attr('y2', y(t)); svg.append('text').attr('x', mL - 6).attr('y', y(t) + 4).attr('text-anchor', 'end').text(yf(t)); });
+  const stride = Math.max(1, Math.ceil(fins.length * 72 / (W - mL - mR)));
+  fins.forEach((f, k) => { if ((fins.length - 1 - k) % stride) return; svg.append('text').attr('x', x(f) + x.bandwidth() / 2).attr('y', H - mB + 16).attr('text-anchor', 'middle').text(shortLab(f)); });
+  data.forEach(d => {
+    let acc = 0;
+    ord.forEach(t => {
+      const v = pctMode ? (d.tot ? d[t] / d.tot : 0) : d[t];
+      svg.append('rect').attr('x', x(d.fin)).attr('width', x.bandwidth()).attr('y', y(acc + v)).attr('height', Math.max(0, y(acc) - y(acc + v))).attr('fill', colr[t]).attr('stroke', 'var(--surface)').attr('stroke-width', 1);
+      acc += v;
+    });
+    svg.append('rect').attr('class', 'hov').attr('x', x(d.fin)).attr('width', x.bandwidth()).attr('y', mT).attr('height', H - mB - mT)
+      .on('mousemove', ev => showTip(ev, '<b>' + esc(winLabel(d.fin)) + '</b>' + ord.slice().reverse().map(t => row('BAL ' + TYPE_LAB[t], fmtInt(d[t]) + ' (' + fmtPct(ratio(d[t], d.tot)) + ')')).join('') + row('Ensemble', fmtInt(d.tot))))
+      .on('mouseleave', hideTip);
+  });
+  d3.select(el).append('div').attr('class', 'serieslegend').html(ord.slice().reverse().map(t => '<span><span class="sw" style="display:inline-block;width:12px;height:10px;margin-right:5px;background:' + colr[t] + '"></span>BAL ' + TYPE_LAB[t] + '</span>').join(''));
+  d3.select(el).append('div').html('<details class="noprint" style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Valeurs</summary><div class="tblwrap"><table><thead><tr><th>Fenêtre</th>' + ord.slice().reverse().map(t => '<th>BAL ' + TYPE_LAB[t] + '</th>').join('') + '<th>Ensemble</th></tr></thead><tbody>' +
+    data.map(d => '<tr><td>' + esc(winLabel(d.fin)) + '</td>' + ord.slice().reverse().map(t => '<td class="num">' + fmtInt(d[t]) + '<span class="sub">' + fmtPct(ratio(d[t], d.tot)) + '</span></td>').join('') + '<td class="num">' + fmtInt(d.tot) + '</td></tr>').join('') + '</tbody></table></div></details>');
+}
+
+/* Comparaison de territoires : boîtes inactives qui reçoivent (tous types) et part des messages émis par type */
+function msgCompareHTML(items) {
+  const rows = items.map(it => {
+    const pt = parType(it.bloc), totE = TYPES.reduce((s, t) => s + pt[t].e, 0), dn = TYPES.some(t => pt[t].dn), d = TYPES.reduce((s, t) => s + pt[t].d, 0);
+    return '<tr' + (it.hl ? ' class="hl"' : '') + '><td>' + esc(it.who) + '</td>' +
+      '<td class="num">' + (dn ? fmtInt(d) + '<span class="sub">' + TYPES.map(t => fmtInt(pt[t].d) + ' ' + t).join(' · ') + '</span>' : 'n. d.') + '</td>' +
+      ['APP', 'ORG', 'PER'].map(t => '<td class="num">' + fmtPct(ratio(pt[t].e, totE)) + '<span class="sub">' + fmtInt(pt[t].e) + '</span></td>').join('') +
+      '<td class="num">' + fmtInt(totE) + '</td></tr>';
+  }).join('');
+  return '<section class="panel"><div class="panel-h"><h2>Messages émis par type de BAL et boîtes inactives qui reçoivent</h2><p class="sub">tous types de BAL, ' + esc(winLabel()) + '</p></div>' +
+    '<div class="tblwrap"><table><thead><tr><th>Territoire</th><th>BAL inactives qui reçoivent des messages</th><th>Messages émis : applicatives</th><th>organisationnelles</th><th>personnelles</th><th>Messages émis</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="small muted" style="margin-top:8px">Les messages émis sont rattachés au territoire de la structure de la boîte qui envoie. ' + (TYPES.some(t => parType(items[0].bloc)[t].dn) ? '' : 'Le nombre de boîtes inactives qui reçoivent est disponible à partir de la fenêtre ' + esc(winLabel(META.fenetre_e1)) + '.') + '</p></section>';
 }
 function kpi(v, l) { return '<div class="kpi"><div class="v tab">' + v + '</div><div class="l">' + l + '</div></div>'; }
 
@@ -1011,7 +1161,8 @@ function drawMap(container, legendEl, opts) {
   const val = u => carteValue(carte, u);
   const vals = [];
   units.forEach(u => { const v = val(u); if (v != null) vals.push(v); });
-  const div = !!CARTES[carte].div;
+  const div = !!CARTES[carte].div, isInt = !!CARTES[carte].int;
+  const fmtV = v => (v == null ? 'n. d.' : div ? fmtPts(v) : isInt ? fmtInt(v) : fmtPct(v));
   let colors = ['var(--seq-1)', 'var(--seq-2)', 'var(--seq-3)', 'var(--seq-4)', 'var(--seq-5)'];
   let scale, qs;
   if (div) {
@@ -1102,10 +1253,10 @@ function drawMap(container, legendEl, opts) {
       for (let k = 0; k < 5; k++) {
         const a = bounds[k], b = bounds[k + 1];
         if (a == null || b == null) continue;
-        lg += '<span><span class="sw" style="background:' + colors[k] + '"></span>de ' + f0(a) + ' à ' + f0(b) + ' %</span>';
+        lg += '<span><span class="sw" style="background:' + colors[k] + '"></span>de ' + (isInt ? fmtInt(Math.round(a)) + ' à ' + fmtInt(Math.round(b)) : f0(a) + ' à ' + f0(b) + ' %') + '</span>';
       }
     }
-    lg += '<span><span class="sw hatch"></span>effectif inférieur à ' + SEUIL + '</span>';
+    lg += '<span><span class="sw hatch"></span>' + (isInt ? 'non disponible' : 'effectif inférieur à ' + SEUIL) + '</span>';
     legendEl.innerHTML = lg;
   }
 
@@ -1116,10 +1267,12 @@ function drawMap(container, legendEl, opts) {
     const i = u.i, it = ind(bloc, state.prof, 'tous');
     const cv = carte !== 'lecture' ? val(u) : null;
     return '<b>' + esc(u.nom) + (u.maille === 'dept' ? ' (' + esc(c) + ')' : '') + '</b>' +
-      (carte !== 'lecture' ? row(esc(carteLabel(carte)), cv == null ? 'n. d.' : (div ? fmtPts(cv) : fmtPct(cv))) : '') +
-      (state.couloir !== 'tous' ? row('Couloir ' + couloirLabel().toLowerCase() + ', boîtes ' + balLabel(), i.cl.masked ? '< ' + SEUIL : fmtPct(state.signal === 'connexion' ? i.cl.pf : i.cl.pl) + ' de ' + fmtInt(i.cl.sel.t) + ' boîtes') +
-        row('Poids du couloir', fmtPct(i.cl.poidsSel, 0) + ' du parc') +
-        row('Boîtes ' + balLabelAutre(), fmtInt(i.cl.autre.t) + (i.cl.autrePl == null ? '' : ', ' + fmtPct(i.cl.autrePl) + ' ont émis')) :
+      (carte !== 'lecture' ? row(esc(carteLabel(carte)), fmtV(cv)) : '') +
+      (boxReading() ? row((hasCl() ? 'Couloir ' + couloirLabel().toLowerCase() + ', boîtes ' : 'Boîtes ') + balLabel() + (state.signal === 'connexion' ? ' actives' : ' émettrices'), i.cl.masked ? '< ' + SEUIL + ' boîtes' : fmtPct(state.signal === 'connexion' ? i.cl.pf : i.cl.pl) + ' de ' + fmtInt(i.cl.sel.t) + ' boîtes') +
+        row('Boîtes qui ont envoyé un message', fmtInt(i.cl.sel.p)) +
+        row('Messages émis', fmtInt(i.cl.sel.e)) +
+        (hasCl() ? row('Poids du couloir', fmtPct(i.cl.poidsSel, 0) + ' du parc') +
+        row('Boîtes ' + balLabelAutre(), fmtInt(i.cl.autre.t) + (i.cl.autrePl == null ? '' : ', ' + fmtPct(i.cl.autrePl) + ' ont émis')) : '') :
       row('Couverture en émetteurs', it.penetration == null ? 'n. d.' : fmtPct(it.penetration) + ' (' + fmtInt(it.t.praticiens_emetteurs) + ' sur ' + fmtInt(it.ins) + ')') +
       row('Usage des équipés' + (state.mode !== 'tous' ? ', ' + MODE_LABEL[state.mode] : ''), i.masked ? '< ' + SEUIL : fmtPct(i.usage) + ' (' + fmtInt(i.n.praticiens_emetteurs) + ' sur ' + fmtInt(i.n.praticiens_detenteurs) + ')') +
       row('Boîtes actives, émission ou connexion', i.masked ? '< ' + SEUIL : fmtPct(i.plafond)) +
@@ -1130,7 +1283,7 @@ function drawMap(container, legendEl, opts) {
     const u = units.get(unitCode(code));
     if (!u) return code;
     const v = val(u);
-    return u.nom + ', ' + carteLabel(carte).toLowerCase() + ' ' + (v == null ? 'non disponible' : (div ? fmtPts(v) : fmtPct(v))) + '. Ouvrir la fiche.';
+    return u.nom + ', ' + carteLabel(carte).toLowerCase() + ' ' + (v == null ? 'non disponible' : fmtV(v)) + '. Ouvrir la fiche.';
   }
 }
 function row(l, v) { return '<div class="r"><span>' + l + '</span><span>' + v + '</span></div>'; }
@@ -1175,9 +1328,9 @@ function drawRegionBars(container) {
     a.append('path').attr('class', 'bar').attr('fill', 'var(--seq-4)').attr('d', roundedRight(x(0), y, w, barH, 4));
     a.append('text').attr('class', 'val').attr('x', x(r.v) + 6).attr('y', y + barH - 3).text(fmtPct(r.v) + ' ');
     const em = effectiveMetric();
-    const extra = (em === 'couloir' ? row('Poids du couloir', fmtPct(r.i.cl.poidsSel, 0) + ' du parc') : '') +
-      (em !== 'penetration' && r.i.penetration != null ? row('Couverture en émetteurs', fmtPct(r.i.penetration)) : '') + (em !== 'usage' ? row('Usage des équipés', fmtPct(r.i.usage)) : '');
-    a.on('mousemove', ev => showTip(ev, '<b>' + esc(r.nom) + '</b>' + row(mLabel(), fmtPct(r.v) + ' (' + metricNum(r.i) + ')') + extra + row('Boîtes actives', fmtRange(r.i.plancher, r.i.plafond))))
+    const extra = em === 'couloir' ? (hasCl() ? row('Poids du couloir', fmtPct(r.i.cl.poidsSel, 0) + ' du parc') : '') + row('Messages émis', fmtInt(r.i.cl.sel.e)) :
+      (em !== 'penetration' && r.i.penetration != null ? row('Couverture en émetteurs', fmtPct(r.i.penetration)) : '') + (em !== 'usage' ? row('Usage des équipés', fmtPct(r.i.usage)) : '') + row('Boîtes actives', fmtRange(r.i.plancher, r.i.plafond));
+    a.on('mousemove', ev => showTip(ev, '<b>' + esc(r.nom) + '</b>' + row(mLabel(), fmtPct(r.v) + ' (' + metricNum(r.i) + ')') + extra))
       .on('mouseleave', hideTip);
   });
   if (frv != null) {
@@ -1257,14 +1410,14 @@ function tilesFor(bloc, cmpBlocs) {
 
 /* Tuiles du filtre couloir : lecture à la boîte, toutes professions */
 function couloirTiles(bloc, cmpBlocs) {
-  const c = cind(bloc, state.couloir);
-  const cs = cmpBlocs.map(x => ({ who: x.who, c: cind(x.bloc, state.couloir) }));
+  const c = cind(bloc, clKey());
+  const cs = cmpBlocs.map(x => ({ who: x.who, c: cind(x.bloc, clKey()) }));
   const lab = couloirLabel().toLowerCase();
   const sigCx = state.signal === 'connexion';
   const main = sigCx ? 'pf' : 'pl', autre = sigCx ? 'pl' : 'pf';
   const html = [];
   html.push(tile({
-    main: true, tag: 'couloir ' + lab, title: 'Boîtes ' + balLabel() + ' actives (' + (sigCx ? 'émission ou connexion' : 'émission') + ')',
+    main: true, tag: hasCl() ? 'couloir ' + lab : 'BAL ' + balLabel(), title: 'Boîtes ' + balLabel() + ' actives (' + (sigCx ? 'émission ou connexion' : 'émission') + ')',
     value: c[main], text: c.masked ? '< ' + SEUIL : fmtPct(c[main]),
     n: c.masked ? 'effectif inférieur à ' + SEUIL : fmtInt(sigCx ? c.sel.f : c.sel.p) + ' boîtes ' + (sigCx ? 'ont émis ou se sont connectées' : 'ont émis') + ' sur ' + fmtInt(c.sel.t),
     cmp: cs.map(x => ({ who: x.who, value: x.c[main], text: fmtPct(x.c[main]) }))
@@ -1275,10 +1428,28 @@ function couloirTiles(bloc, cmpBlocs) {
     n: c.masked ? '' : fmtInt(sigCx ? c.sel.p : c.sel.f) + ' boîtes ' + (sigCx ? 'ont émis' : 'ont émis ou se sont connectées'),
     cmp: cs.map(x => ({ who: x.who, value: x.c[autre], text: fmtPct(x.c[autre]) }))
   }));
+  const inactRec = x => (x.sel.dn && x.sel.i >= SEUIL ? ratio(x.sel.d, x.sel.i) : null);
+  const perMois = x => (x.sel.p >= SEUIL ? x.sel.e / x.sel.p / 2 : null);
+  const nf1 = v => (v == null ? 'n. d.' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(v));
+  if (!hasCl()) {
+    html.push(tile({
+      title: 'Boîtes inactives qui reçoivent des messages',
+      value: inactRec(c), text: !c.sel.dn ? 'n. d.' : inactRec(c) == null ? '< ' + SEUIL : fmtPct(inactRec(c)),
+      n: !c.sel.dn ? 'mesure disponible à partir de ' + esc(winLabel(META.fenetre_e1)) : fmtInt(c.sel.d) + ' sur ' + fmtInt(c.sel.i) + ' boîtes ' + balLabel() + ' inactives',
+      cmp: cs.map(x => ({ who: x.who, value: inactRec(x.c), text: fmtPct(inactRec(x.c)) }))
+    }));
+    html.push(tile({
+      title: 'Messages émis par boîte qui envoie, par mois',
+      value: perMois(c), text: perMois(c) == null ? (c.sel.p < SEUIL ? '< ' + SEUIL + ' boîtes' : 'n. d.') : nf1(perMois(c)), delta: false,
+      n: fmtInt(c.sel.e) + ' messages émis sur la fenêtre par ' + fmtInt(c.sel.p) + ' boîtes',
+      cmp: cs.map(x => ({ who: x.who, value: perMois(x.c), text: nf1(perMois(x.c)) }))
+    }));
+    return '<div class="tiles">' + html.join('') + '</div>';
+  }
   html.push(tile({
     title: 'Poids du couloir dans le parc ' + balAdj(),
     value: c.poidsSel, text: c.poidsSel == null ? 'n. d.' : fmtPct(c.poidsSel),
-    n: fmtInt(c.sel.t) + ' boîtes ' + balLabel() + ' sur ' + fmtInt(state.bal === 'org' ? c.parcORG : c.parcPER) + ' du territoire',
+    n: fmtInt(c.sel.t) + ' boîtes ' + balLabel() + ' sur ' + fmtInt(c.parc[selT()]) + ' du territoire',
     cmp: cs.map(x => ({ who: x.who, value: x.c.poidsSel, text: fmtPct(x.c.poidsSel) }))
   }));
   html.push(tile({
@@ -1295,24 +1466,25 @@ function renderRegion(app, code) {
   const r = regionAgg.get(code);
   const depts = (byRegion.get(code) || []).slice().sort((a, b) => a.code.localeCompare(b.code));
   crumb('<a href="#/">France</a> › ' + esc(r.nom));
-  const diag = blocDiag(r); const sigs = signals(r, state.prof);
+  const diag = blocDiag(r); const sigs = state.bal === 'per' ? signals(r, state.prof) : null;
   const q = qual(r);
   app.innerHTML =
     '<div class="stack">' +
     '<section class="panel"><p class="eyebrow">Région</p><h1>' + esc(r.nom) + '</h1><p class="lede" style="margin-top:6px">' + esc(subjectLabel().charAt(0).toUpperCase() + subjectLabel().slice(1)) + ', ' + depts.length + ' départements, comparés à la France sur le même périmètre (parc territorialisé).</p>' +
-    '<div class="diag" style="margin-top:12px"><p class="lead">Lecture proposée pour la région, ' + esc(diagSubject()) + ' : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
+    '<div class="diag" style="margin-top:12px"><p class="lead">Lecture proposée pour la région, ' + esc(diagSubject()) + ' : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + (sigs ? sigsHTML(sigs) : '') + '</div></section>' +
     tilesFor(r, [{ who: 'France', bloc: franceTerr }]) +
     couloirNote() + signalNote() +
     territorySeriesHTML('rs') +
     '<section class="panel" aria-labelledby="h-rmap"><div class="panel-h"><h2 id="h-rmap">' + mLabel() + ' dans la région</h2><p class="sub">' + esc(subjectLabel()) + ' ; mêmes classes que la carte de France</p></div>' +
     '<div class="map-wrap" id="rmap"></div><div class="legend" id="rmap-legend"></div>' +
     '<p class="small muted" style="margin-top:8px">Chaque département de la région, cliquez pour ouvrir sa fiche. Les classes de couleur sont celles de la carte nationale : un département se compare donc à tous les autres, pas seulement à ses voisins.</p></section>' +
+    msgCompareHTML([{ who: r.nom, bloc: r, hl: true }, { who: 'France', bloc: NAT_COMPLET }]) +
     '<div class="grid2">' +
-    annuaireHTML(r, q, 'de la région') +
+    perOnly(annuaireHTML(r, q, 'de la région')) +
     '<section class="panel"><div class="panel-h"><h2>Départements de la région</h2></div><div class="deplist">' + depts.map(d => '<a href="' + hrefFor({ kind: 'dept', code: d.code }) + '">' + esc(d.nom) + ' (' + d.code + ')</a>').join('') + '</div></section>' +
     '</div>' +
-    '<section class="panel"><div class="panel-h"><h2>Indicateurs par département</h2><p class="sub">' + esc(subjectLabel()) + ', ' + esc(winLabel()) + ' ; ' + (state.couloir !== 'tous' ? 'lecture à la boîte, toutes professions' : 'évolution du taux d’émission depuis ' + esc(winLabel(META.premiere)) + ' en points ; diagnostic calculé tous modes, seuils à la médiane des départements de métropole') + '</p></div>' +
-    (state.couloir !== 'tous' ? couloirDeptTable(depts) : deptTable(depts)) + '</section>' +
+    '<section class="panel"><div class="panel-h"><h2>Indicateurs par département</h2><p class="sub">' + esc(subjectLabel()) + ', ' + esc(winLabel()) + ' ; ' + (boxReading() ? 'lecture à la boîte, toutes professions' : 'évolution du taux d’émission depuis ' + esc(winLabel(META.premiere)) + ' en points ; diagnostic calculé tous modes, seuils à la médiane des départements de métropole') + '</p></div>' +
+    (boxReading() ? couloirDeptTable(depts) : deptTable(depts)) + '</section>' +
     objectifHTML(REGS.find(x => x.code === code), 'de la région') +
     topSectionHTML('region', code, depts) +
     '<section class="panel noprint"><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn ghost" id="btn-print">Imprimer la fiche région (A4)</button></div></section>' +
@@ -1347,24 +1519,25 @@ function deptTable(depts, hlCode) {
 function renderDept(app, d) {
   const reg = regionAgg.get(d.region);
   crumb('<a href="#/">France</a> › <a href="' + hrefFor({ kind: 'region', code: d.region }) + '">' + esc(reg.nom) + '</a> › ' + esc(d.nom));
-  const diag = blocDiag(d); const sigs = signals(d, state.prof); const q = qual(d);
-  const parCouloir = state.couloir !== 'tous';
+  const diag = blocDiag(d); const sigs = state.bal === 'per' ? signals(d, state.prof) : null; const q = qual(d);
+  const parCouloir = hasCl();
   const siblings = (byRegion.get(d.region) || []).filter(x => x.code !== d.code).sort((a, b) => a.code.localeCompare(b.code));
   app.innerHTML =
     '<div class="stack">' +
     '<section class="panel"><div class="panel-h"><div><p class="eyebrow">Département · <a href="' + hrefFor({ kind: 'region', code: d.region }) + '">' + esc(reg.nom) + '</a></p><h1>' + esc(d.nom) + ' <span class="muted" style="font-weight:400">' + d.code + '</span></h1></div><p class="sub">' + esc(subjectLabel()) + ', fenêtre ' + esc(winLabel()) + '</p></div>' +
-    '<div class="diag"><p class="lead">Lecture proposée, ' + esc(diagSubject()) + ' : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + sigsHTML(sigs) + '</div></section>' +
+    '<div class="diag"><p class="lead">Lecture proposée, ' + esc(diagSubject()) + ' : <strong>« ' + esc(diag.label) + ' »</strong>. ' + esc(diag.phrase) + '</p>' + (sigs ? sigsHTML(sigs) : '') + '</div></section>' +
     tilesFor(d, [{ who: 'Région', bloc: reg }, { who: 'France', bloc: franceTerr }]) +
     couloirNote() + signalNote() +
     territorySeriesHTML('ds') +
     deptSeriesHTML() +
-    (parCouloir ? annuaireHTML(d, q, 'du département') :
+    msgCompareHTML([{ who: d.nom, bloc: d, hl: true }, { who: reg.nom, bloc: reg }, { who: 'France', bloc: NAT_COMPLET }]) +
+    (parCouloir ? perOnly(annuaireHTML(d, q, 'du département')) :
     '<div class="grid2">' +
-    '<section class="panel"><div class="panel-h"><h2>Où porter les efforts</h2><p class="sub">' + esc(PROF_PLURAL[state.prof]) + ' tous modes ; seuils à la médiane des départements de métropole</p></div><div id="matrix"></div><p class="small muted" style="margin-top:8px">Chaque point est un département ; ceux de la région sont en couleur, ' + esc(d.nom) + ' est nommé. Les quadrants sont des propositions de lecture, pas des injonctions.</p></section>' +
-    annuaireHTML(d, q, 'du département') +
+    perOnly('<section class="panel"><div class="panel-h"><h2>Où porter les efforts</h2><p class="sub">' + esc(PROF_PLURAL[state.prof]) + ' tous modes ; seuils à la médiane des départements de métropole</p></div><div id="matrix"></div><p class="small muted" style="margin-top:8px">Chaque point est un département ; ceux de la région sont en couleur, ' + esc(d.nom) + ' est nommé. Les quadrants sont des propositions de lecture, pas des injonctions.</p></section>') +
+    perOnly(annuaireHTML(d, q, 'du département')) +
     '</div>') +
     couloirsHTML(d) +
-    (parCouloir ? '' : '<section class="panel"><div class="panel-h"><h2>Les six professions, tous modes</h2><p class="sub">comparaison au même périmètre pour la région et la France dans l’infobulle</p></div>' + profTable(d, reg) + '</section>') +
+    (parCouloir ? '' : perOnly('<section class="panel"><div class="panel-h"><h2>Les six professions, tous modes</h2><p class="sub">comparaison au même périmètre pour la région et la France dans l’infobulle</p></div>' + profTable(d, reg) + '</section>')) +
     objectifHTML(DEPS.find(x => x.code === d.code), 'du département') +
     (META.departements[d.code] && d.region !== 'COM' ? topSectionHTML('dept', d.code, null) : '') +
     (siblings.length ? '<section class="panel"><div class="panel-h"><h2>Autres départements de la région</h2></div><div class="deplist">' + siblings.map(s => '<a href="' + hrefFor({ kind: 'dept', code: s.code }) + '">' + esc(s.nom) + ' (' + s.code + ')</a>').join('') + '</div></section>' : '') +
@@ -1399,6 +1572,10 @@ function annuaireHTML(bloc, q, of) {
     '<div class="box"><span class="v tab">' + fmtInt(Q.bal_publiees) + '</span><span class="l">adresses publiées à l’annuaire</span><span class="p">sur ' + fmtInt(Q.total_bal_per) + ' boîtes personnelles</span></div>' +
     '<div class="box"><span class="v tab">' + (q.mortes == null ? 'n. d.' : fmtPct(q.mortes)) + '</span><span class="l">adresses publiées sans signe de vie</span><span class="p">' + fmtInt(Q.pub_sans_signe_de_vie) + ' adresses publiées et inactives sur la fenêtre</span><div class="meter" aria-hidden="true"><div style="width:' + Math.round((q.mortes || 0) * 100) + '%"></div></div></div>' +
     '<div class="box"><span class="v tab">' + (q.sollicitees == null ? 'n. d.' : fmtPct(q.sollicitees)) + '</span><span class="l">de ces adresses reçoivent encore des messages</span><span class="p">' + (Q.pub_sans_vie_sollicitees == null ? 'mesure disponible à partir de la fenêtre ' + esc(winLabel(META.fenetre_e1)) : fmtInt(Q.pub_sans_vie_sollicitees) + ' adresses sollicitées') + '</span><div class="meter" aria-hidden="true"><div style="width:' + Math.round((q.sollicitees || 0) * 100) + '%"></div></div></div>' +
+    '</div>' +
+    '<div class="ann" style="margin-top:10px">' +
+    '<div class="box"><span class="v tab">' + fmtInt(Q.bal_titulaire_non_actif) + '</span><span class="l">BAL dont le titulaire n’est plus actif au RPPS</span><span class="p">' + fmtPct(ratio(Q.bal_titulaire_non_actif, Q.total_bal_per)) + ' des boîtes personnelles</span></div>' +
+    '<div class="box"><span class="v tab">' + fmtInt(Q.pub_titulaire_non_actif) + '</span><span class="l">adresses publiées à titulaire non actif</span><span class="p">' + fmtPct(ratio(Q.pub_titulaire_non_actif, Q.bal_publiees)) + ' des adresses publiées</span></div>' +
     '</div>' +
     '<div class="info-line" style="margin-top:12px"><span class="ic" aria-hidden="true">i</span><span><b>Qualité de la mesure : ' + (q.mesure == null ? 'n. d.' : fmtPct(q.mesure)) + '</b> des boîtes (' + fmtInt(Q.bal_info_indisponible) + ') sont sans information de connexion exploitable.</span></div>' +
     '</section>';
@@ -1453,13 +1630,16 @@ function drawMatrix(container, dept) {
 
 /* Couloirs */
 function couloirsHTML(bloc) {
-  const groups = COULOIR_GROUPES.map(g => ({ g, PER: { total_bal: 0, bal_actives_plancher: 0, bal_actives_plafond: 0 }, ORG: { total_bal: 0, bal_actives_plancher: 0, bal_actives_plafond: 0 } }));
+  const z = () => ({ total_bal: 0, bal_actives_plancher: 0, bal_actives_plafond: 0, lignes_emises: 0, lignes_recues: 0 });
+  const groups = COULOIR_GROUPES.map(g => ({ g, PER: z(), ORG: z() }));
   const autres = { PER: 0, ORG: 0 };
   (bloc.couloirs || []).forEach(c => {
     const gr = groups.find(x => x.g.match(c.couloir));
-    const t = c.type_bal === 'ORG' ? 'ORG' : 'PER';
+    const t = c.type_bal;
+    if (t !== 'PER' && t !== 'ORG') return; /* BAL applicatives : lecture régionale et nationale */
     if (!gr) { autres[t] += c.total_bal; return; }
     gr[t].total_bal += c.total_bal; gr[t].bal_actives_plancher += c.bal_actives_plancher; gr[t].bal_actives_plafond += c.bal_actives_plafond;
+    gr[t].lignes_emises += c.lignes_emises || 0; gr[t].lignes_recues += c.lignes_recues || 0;
   });
   const tot = { PER: groups.reduce((s, g) => s + g.PER.total_bal, 0) + autres.PER, ORG: groups.reduce((s, g) => s + g.ORG.total_bal, 0) + autres.ORG };
   const bar = t => '<div class="rowlab"><span>' + (t === 'PER' ? 'Boîtes personnelles' : 'Boîtes organisationnelles') + '</span><span class="tab">' + fmtInt(tot[t]) + '</span></div>' +
@@ -1469,6 +1649,7 @@ function couloirsHTML(bloc) {
   const rows = groups.map(g => '<tr><td><span class="sw ' + g.g.cls + '" style="display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px"></span>' + esc(g.g.label) + '</td>' +
     '<td class="num">' + fmtInt(g.PER.total_bal) + '<span class="sub">' + fmtPct(ratio(g.PER.total_bal, tot.PER), 0) + ' du parc personnel</span></td>' +
     '<td class="num">' + (g.PER.total_bal >= SEUIL ? fmtRange(ratio(g.PER.bal_actives_plancher, g.PER.total_bal), ratio(g.PER.bal_actives_plafond, g.PER.total_bal)) : '< ' + SEUIL) + '</td>' +
+    '<td class="num">' + (g.PER.total_bal >= SEUIL ? nf1(g.PER.lignes_recues / g.PER.total_bal / 2) + ' reçus<span class="sub">' + nf1(g.PER.lignes_emises / g.PER.total_bal / 2) + ' émis</span>' : '< ' + SEUIL) + '</td>' +
     '<td class="num">' + fmtInt(g.ORG.total_bal) + '<span class="sub">' + fmtPct(ratio(g.ORG.total_bal, tot.ORG), 0) + ' du parc organisationnel</span></td>' +
     '<td class="num">' + (g.ORG.total_bal >= SEUIL ? fmtRange(ratio(g.ORG.bal_actives_plancher, g.ORG.total_bal), ratio(g.ORG.bal_actives_plafond, g.ORG.total_bal)) : '< ' + SEUIL) + '</td></tr>').join('');
   const nc = groups.find(g => g.g.key === 'nc');
@@ -1477,7 +1658,8 @@ function couloirsHTML(bloc) {
     bar('PER') + bar('ORG') +
     '<div class="legend" style="margin-top:12px">' + groups.map(g => '<span><span class="sw ' + g.g.cls + '"></span>' + esc(g.g.label) + '</span>').join('') + '</div>' +
     '<div class="callout">' + (ncPart == null ? 'Aucune boîte personnelle territorialisée.' : '<b>' + fmtPct(ncPart, 0) + ' des boîtes personnelles</b> (' + fmtInt(nc.PER.total_bal) + ') ne sont classées dans aucun couloir ; la médecine de ville n’en représente que ' + fmtPct(villePart, 0) + '. La nomenclature des couloirs ne décrit qu’une partie du parc.') + '</div>' +
-    '<div class="tblwrap" style="margin-top:14px"><table><thead><tr><th>Couloir</th><th>Boîtes personnelles</th><th>Actives (plancher à plafond)</th><th>Boîtes organisationnelles</th><th>Actives (plancher à plafond)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    (() => { const v = cind(NAT_COMPLET, 'ville').PER; return v.t ? '<p class="small muted" style="margin-top:10px">Repère national, médecine de ville : ' + nf1(v.r / v.t / 2) + ' messages reçus et ' + nf1(v.e / v.t / 2) + ' émis par BAL personnelle et par mois.</p>' : ''; })() +
+    '<div class="tblwrap" style="margin-top:14px"><table><thead><tr><th>Couloir</th><th>Boîtes personnelles</th><th>Actives (plancher à plafond)</th><th title="Messages de la fenêtre divisés par le nombre de BAL personnelles du couloir, puis par deux">Messages par BAL pers. et par mois</th><th>Boîtes organisationnelles</th><th>Actives (plancher à plafond)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     (autres.PER + autres.ORG > 0 ? '<p class="small muted" style="margin-top:8px">' + fmtInt(autres.PER + autres.ORG) + ' boîtes relèvent d’autres libellés non regroupés ici ; elles figurent dans l’export.</p>' : '') +
     '</section>';
 }
@@ -1628,6 +1810,7 @@ function deltaInt(a, b) { if (a == null || b == null) return 'n. d.'; const d = 
 function evolEmission(kind, code) {
   const a = blocOf(kind, code, META.premiere), b = blocOf(kind, code, state.fin);
   if (!a || !b) return null;
+  if (state.bal !== 'per') { const ca = cind(a, clKey()), cb = cind(b, clKey()); return ca.pl == null || cb.pl == null ? null : cb.pl - ca.pl; }
   const ia = ind(a, state.prof, state.mode), ib = ind(b, state.prof, state.mode);
   return ia.emission == null || ib.emission == null ? null : ib.emission - ia.emission;
 }
@@ -1641,19 +1824,31 @@ function evolCell(kind, code) {
 /* ------------------------------------------------------------------ */
 const CARTES = {
   lecture: { label: 'Lecture choisie' },
-  emission: { label: 'Taux d’émission des BAL personnelles' },
-  activite: { label: 'Taux d’activité des BAL personnelles' },
+  emission: { label: 'Taux d’émission' },
+  activite: { label: 'Taux d’activité' },
   evol: { label: 'Évolution du taux d’émission', div: true },
-  mortes: { label: 'Part des adresses publiées sans signe de vie' }
+  emettrices: { label: 'Boîtes qui ont envoyé au moins un message', int: true },
+  messages: { label: 'Messages émis', int: true },
+  mortes: { label: 'Part des adresses publiées sans signe de vie', per: true }
 };
+/* Indicateur de carte par défaut : pour les BAL applicatives, peu nombreuses par département, les effectifs */
+function carteDefaut() { return state.bal === 'app' ? 'emettrices' : 'lecture'; }
 function carteLabel(c) {
   if (c === 'lecture') return mLabel();
-  if (c === 'evol') return 'Évolution du taux d’émission depuis ' + winLabel(META.premiere);
+  if (c === 'evol') return 'Évolution du taux d’émission des BAL ' + balLabel() + ' depuis ' + winLabel(META.premiere);
+  if (c === 'emission' || c === 'activite' || c === 'emettrices' || c === 'messages') return CARTES[c].label + ', BAL ' + balLabel();
   return CARTES[c].label;
 }
 function carteValue(c, u) {
   if (c === 'lecture') return metricValue(u.i);
   const bloc = u.maille === 'region' ? regionAgg.get(u.code) : byCode.get(u.code);
+  if (c === 'emettrices' || c === 'messages' || (state.bal !== 'per' && (c === 'emission' || c === 'activite'))) {
+    const x = cind(bloc, '_all');
+    if (c === 'emettrices') return x.sel.p;
+    if (c === 'messages') return x.sel.e;
+    return c === 'emission' ? x.pl : x.pf;
+  }
+  if (c === 'mortes' && state.bal !== 'per') return null;
   if (c === 'emission') return u.i.emission;
   if (c === 'activite') return u.i.n.total_bal_per < SEUIL ? null : ratio(u.i.n.bal_actives_plafond, u.i.n.total_bal_per);
   if (c === 'mortes') return qual(bloc).mortes;
@@ -1726,14 +1921,17 @@ function drawNationalCharts() {
 /* Courbes d'un territoire comparé à ses territoires de référence */
 function territorySeriesHTML(id) {
   return '<div class="grid2">' +
-    '<section class="panel"><div class="panel-h"><h3>Taux d’émission</h3><p class="sub">' + esc(subjectLabel()) + ', BAL personnelles</p></div><div id="' + id + '-em"></div></section>' +
-    '<section class="panel"><div class="panel-h"><h3>Taux d’activité</h3><p class="sub">' + esc(subjectLabel()) + ', BAL personnelles</p></div><div id="' + id + '-act"></div></section>' +
+    '<section class="panel"><div class="panel-h"><h3>Taux d’émission</h3><p class="sub">' + esc(state.bal === 'per' ? subjectLabel() + ', BAL personnelles' : subjectLabel()) + '</p></div><div id="' + id + '-em"></div></section>' +
+    '<section class="panel"><div class="panel-h"><h3>Taux d’activité</h3><p class="sub">' + esc(state.bal === 'per' ? subjectLabel() + ', BAL personnelles' : subjectLabel()) + '</p></div><div id="' + id + '-act"></div></section>' +
     '</div>';
 }
 function drawTerritorySeries(id, refs) {
   /* refs : [{ label, kind, code, dash }] ; la France utilise les praticiens dédoublonnés (T1N) */
+  const box = state.bal !== 'per';
+  if (box) refs = refs.map(r => (r.kind === 'france' ? Object.assign({}, r, { kind: 'terr', code: 'terr', label: 'France (parc territorialisé)' }) : r));
   ['em', 'act'].forEach(k => {
-    const f = k === 'em' ? fEmission(state.prof, state.mode) : fActivite(state.prof, state.mode);
+    const f = box ? (b => { const c = cind(b, clKey()); return rateObj(k === 'em' ? c.sel.p : c.sel.f, c.sel.t); })
+      : k === 'em' ? fEmission(state.prof, state.mode) : fActivite(state.prof, state.mode);
     drawLines(document.getElementById(id + '-' + k), {
       aria: (k === 'em' ? 'Taux d’émission' : 'Taux d’activité') + ', ' + refs.map(r => r.label).join(', '),
       series: refs.map((r, n) => ({ label: r.label, color: COL[n], dash: r.dash, pts: serie(r.kind, r.code, f) }))
@@ -1770,9 +1968,11 @@ function loadEtabIndex() {
 const E1K = k => META.cles.e1.indexOf(k);
 function etabRow(e) {
   const sum = k => Object.values(e.e1).reduce((s, a) => s + (a[E1K(k)] || 0), 0);
-  const per = e.e1.PER;
+  const per = e.e1.PER, sel = e.e1[selT()];
   const balPer = per ? per[E1K('nb_bal')] : 0, inPer = per ? per[E1K('nb_inactives')] : 0;
+  const balT = sel ? sel[E1K('nb_bal')] : 0, inT = sel ? sel[E1K('nb_inactives')] : 0, emT = sel ? sel[E1K('nb_emettrices')] : 0;
   return { cle: e.cle, nom: e.nom, dept: e.dept, finess: e.finess, type_id: e.type_id, alertes: e.alertes,
+    bal_t: balT, inactives_t: inT, part_inact_t: balT >= SEUIL ? inT / balT : null, part_em_t: balT >= SEUIL ? emT / balT : null, sollicitees_t: sel ? sel[E1K('nb_inactives_destinataires')] : 0,
     bal: sum('nb_bal'), bal_per: balPer, inactives_per: inPer, part_inact: balPer >= SEUIL ? inPer / balPer : null,
     sollicitees: sum('nb_inactives_destinataires'), lignes: sum('lignes_recues_par_inactives'),
     bal_org: e.e1.ORG ? e.e1.ORG[E1K('nb_bal')] : 0, evol: e.evol_act_per, op: e.op };
@@ -1816,23 +2016,29 @@ function fillTop(scope, code, deptFilter) {
 }
 
 /* Tableau complet, triable, avec recherche et export CSV */
-const ETAB_COLS = [
-  { k: 'nom', l: 'Établissement', txt: true },
-  { k: 'dept', l: 'Dépt', txt: true },
-  { k: 'bal', l: 'BAL' },
-  { k: 'bal_per', l: 'BAL personnelles' },
-  { k: 'part_inact', l: 'Part d’inactives (pers.)' },
-  { k: 'sollicitees', l: 'Inactives sollicitées' },
-  { k: 'bal_org', l: 'BAL organisationnelles' },
-  { k: 'evol', l: 'Taux d’activité (pers.), évolution' },
-  { k: 'alertes', l: 'Alertes', txt: true }
-];
+/* Le tableau complet suit le filtre type de BAL ; les classements, eux, n'en dépendent pas */
+let ETAB_COLS = [];
+function etabCols() {
+  const lt = TYPE_LAB[selT()], ab = { PER: 'pers.', ORG: 'org.', APP: 'appl.' }[selT()];
+  return [
+    { k: 'nom', l: 'Établissement', txt: true },
+    { k: 'dept', l: 'Dépt', txt: true },
+    { k: 'bal', l: 'BAL, tous types' },
+    { k: 'bal_t', l: 'BAL ' + lt },
+    { k: 'part_em_t', l: 'Part qui envoient (' + ab + ')' },
+    { k: 'part_inact_t', l: 'Part d’inactives (' + ab + ')' },
+    { k: 'sollicitees_t', l: 'Inactives sollicitées (' + ab + ')' },
+    { k: 'sollicitees', l: 'Inactives sollicitées, tous types' },
+    { k: 'evol', l: 'Taux d’activité (pers.), évolution' }
+  ];
+}
 function etabTable(container, rows, fileStem) {
-  const st = { key: 'bal', dir: -1, q: '' };
+  ETAB_COLS = etabCols();
+  const st = { key: 'bal_t', dir: -1, q: '' };
   container.innerHTML = '<div class="searchrow"><label class="ctrl">Rechercher <input type="search" id="etab-q" placeholder="nom ou FINESS" aria-label="Rechercher un établissement par nom ou FINESS"></label>' +
     '<button type="button" class="btn ghost" id="etab-csv">Exporter en CSV</button><span class="small muted" id="etab-n"></span></div>' +
     '<div class="tblwrap scroll-y"><table class="etabtbl"><thead><tr>' + ETAB_COLS.map(c => '<th' + (c.txt ? ' style="text-align:left"' : '') + ' data-k="' + c.k + '"><button type="button" class="sort">' + esc(c.l) + '</button></th>').join('') + '</tr></thead><tbody></tbody></table></div>';
-  const val = (r, k) => k === 'alertes' ? (r.alertes || []).map(a => a.code).join(',') : r[k];
+  const val = (r, k) => r[k];
   const filtered = () => {
     const q = st.q.trim().toLowerCase();
     return rows.filter(r => !q || r.nom.toLowerCase().indexOf(q) >= 0 || (r.finess || '').indexOf(q) >= 0)
@@ -1841,10 +2047,10 @@ function etabTable(container, rows, fileStem) {
   const draw = () => {
     const rs = filtered();
     container.querySelector('tbody').innerHTML = rs.map(r => '<tr><td><a href="' + etabHref(r.cle) + '">' + esc(r.nom) + '</a><span class="sub">' + finessLabel(r) + '</span></td>' +
-      '<td>' + esc(r.dept) + '</td><td class="num">' + fmtInt(r.bal) + '</td><td class="num">' + fmtInt(r.bal_per) + '</td>' +
-      '<td class="num">' + (r.part_inact == null ? (r.bal_per ? '< ' + SEUIL : '–') : fmtPct(r.part_inact)) + '</td>' +
-      '<td class="num">' + fmtInt(r.sollicitees) + '</td><td class="num">' + fmtInt(r.bal_org) + '</td><td class="num">' + evolTxt(r.evol) + '</td>' +
-      '<td style="text-align:left">' + pills(r.alertes) + '</td></tr>').join('');
+      '<td>' + esc(r.dept) + '</td><td class="num">' + fmtInt(r.bal) + '</td><td class="num">' + fmtInt(r.bal_t) + '</td>' +
+      '<td class="num">' + (r.part_em_t == null ? (r.bal_t ? '< ' + SEUIL : '–') : fmtPct(r.part_em_t)) + '</td>' +
+      '<td class="num">' + (r.part_inact_t == null ? (r.bal_t ? '< ' + SEUIL : '–') : fmtPct(r.part_inact_t)) + '</td>' +
+      '<td class="num">' + fmtInt(r.sollicitees_t) + '</td><td class="num">' + fmtInt(r.sollicitees) + '</td><td class="num">' + evolTxt(r.evol) + '</td></tr>').join('');
     container.querySelectorAll('th').forEach(th => th.setAttribute('aria-sort', th.dataset.k === st.key ? (st.dir > 0 ? 'ascending' : 'descending') : 'none'));
     container.querySelector('#etab-n').textContent = rs.length + ' établissement' + (rs.length > 1 ? 's' : '');
   };
@@ -1853,9 +2059,11 @@ function etabTable(container, rows, fileStem) {
   }));
   container.querySelector('#etab-q').addEventListener('input', ev => { st.q = ev.target.value; draw(); });
   container.querySelector('#etab-csv').addEventListener('click', () => {
-    const L = [['cle_structure', 'raison_sociale', 'finess', 'type_id_national', 'departement', 'operateur_principal', 'nb_bal', 'nb_bal_per', 'nb_inactives_per', 'part_inactives_per', 'nb_inactives_sollicitees', 'lignes_recues_par_inactives', 'nb_bal_org', 'evolution_taux_activite_per_points', 'alertes', 'fenetre']];
-    filtered().forEach(r => L.push([r.cle, r.nom, r.finess, r.type_id, r.dept, r.op, r.bal, r.bal_per, r.inactives_per, r.part_inact == null ? '' : (r.part_inact * 100).toFixed(1), r.sollicitees, r.lignes, r.bal_org, r.evol == null ? '' : (r.evol * 100).toFixed(1), (r.alertes || []).map(a => a.code).join(','), META.fenetre_e1]));
-    downloadCSV(L, 'mssante_etablissements_' + fileStem + '.csv');
+    const T = selT().toLowerCase();
+    const L = [['cle_structure', 'raison_sociale', 'finess', 'type_id_national', 'departement', 'operateur_principal', 'nb_bal', 'type_bal', 'nb_bal_' + T, 'part_emettrices_' + T, 'part_inactives_' + T, 'nb_inactives_sollicitees_' + T, 'nb_bal_per', 'nb_inactives_per', 'nb_inactives_sollicitees_tous_types', 'lignes_recues_par_inactives', 'nb_bal_org', 'evolution_taux_activite_per_points', 'fenetre']];
+    const p1 = v => (v == null ? '' : (v * 100).toFixed(1));
+    filtered().forEach(r => L.push([r.cle, r.nom, r.finess, r.type_id, r.dept, r.op, r.bal, selT(), r.bal_t, p1(r.part_em_t), p1(r.part_inact_t), r.sollicitees_t, r.bal_per, r.inactives_per, r.sollicitees, r.lignes, r.bal_org, p1(r.evol), META.fenetre_e1]));
+    downloadCSV(L, 'mssante_etablissements_' + fileStem + '_' + T + '.csv');
   });
   draw();
 }
@@ -1934,11 +2142,11 @@ function renderEtab(app, cle) {
       ['inactives', 'nb_inactives'], ['dont sans information de connexion', 'dont_inactives_sans_info_cx'], ['inactives publiées', 'nb_inactives_publiees'],
       ['inactives sollicitées', 'nb_inactives_destinataires'], ['messages reçus par des BAL inactives', 'lignes_recues_par_inactives'],
       ['sans information de connexion (toutes)', 'nb_sans_info_connexion'], ['titulaire non actif', 'nb_titulaire_non_actif']];
-    const tbl = '<div class="tblwrap"><table><thead><tr><th>Fenêtre ' + esc(winLabel(META.fenetre_e1)) + '</th>' + types.map(t => '<th>' + TL[t] + '</th>').join('') + '</tr></thead><tbody>' +
+    const tbl = '<div class="tblwrap"><table><thead><tr><th>Fenêtre ' + esc(winLabel(META.fenetre_e1)) + '</th>' + types.map(t => '<th' + (t === selT() ? ' class="hlc" aria-current="true"' : '') + '>' + TL[t] + (t === selT() ? ' ◂' : '') + '</th>').join('') + '</tr></thead><tbody>' +
       rowsT.map(([l, k]) => '<tr><td>' + l + '</td>' + types.map(t => {
         const v = g(t, k), n = g(t, 'nb_bal');
         const showPct = ['nb_publiees', 'nb_emettrices', 'nb_actives', 'nb_inactives'].indexOf(k) >= 0;
-        return '<td class="num">' + fmtInt(v) + (showPct ? '<span class="sub">' + (n < SEUIL ? '< ' + SEUIL + ' BAL' : fmtPct(ratio(v, n))) + '</span>' : '') + '</td>';
+        return '<td class="num' + (t === selT() ? ' hlc' : '') + '">' + fmtInt(v) + (showPct ? '<span class="sub">' + (n < SEUIL ? '< ' + SEUIL + ' BAL' : fmtPct(ratio(v, n))) + '</span>' : '') + '</td>';
       }).join('') + '</tr>').join('') + '</tbody></table></div>';
     const K3 = META.cles.e3;
     const e3 = META.fins_e3.map(f => e.e3[f] ? { f, t: e.e3[f] } : null).filter(Boolean);
@@ -1973,7 +2181,8 @@ function renderEtab(app, cle) {
     const mk = t => FINS().map(f => { const n = fins2.indexOf(f); return Object.assign({ fin: f }, n < 0 ? { v: null } : pt(t, f, n)); });
     const allTypes = FINS().map(f => { const n = fins2.indexOf(f); let a = 0, b = 0; Object.values(e.e2).forEach(s => { if (n >= 0 && s[n]) { a += s[n][K2.indexOf('nb_actives')] || 0; b += s[n][K2.indexOf('nb_bal')] || 0; } }); return Object.assign({ fin: f }, rateObj(a, b)); });
     drawLines(document.getElementById('ch-etab'), { aria: 'Taux d’activité de l’établissement par fenêtre', series: [
-      { label: 'BAL personnelles', color: COL[0], pts: mk('PER') }, { label: 'Tous types de BAL', color: COL[1], dash: true, pts: allTypes }] });
+      { label: 'BAL personnelles', color: COL[0], pts: mk('PER') }].concat(selT() !== 'PER' && e.e2[selT()] ? [{ label: 'BAL ' + TYPE_LAB[selT()], color: COL[2], pts: mk(selT()) }] : [])
+      .concat([{ label: 'Tous types de BAL', color: COL[1], dash: true, pts: allTypes }]) });
     drawFlows(document.getElementById('ch-flux'), FINS().map(f => {
       const n = fins2.indexOf(f); let a = 0, b = 0;
       Object.values(e.e2).forEach(s => { if (n >= 0 && s[n]) { a += s[n][K2.indexOf('nb_entrees')] || 0; b += s[n][K2.indexOf('nb_sorties')] || 0; } });
@@ -2005,7 +2214,7 @@ function drawFlows(container, pts) {
 /* ------------------------------------------------------------------ */
 function deptSeriesHTML() {
   return '<div class="grid3">' +
-    '<section class="panel"><div class="panel-h"><h3>Annuaire</h3><p class="sub">BAL personnelles, toutes professions</p></div><div id="ch-ann"></div></section>' +
+    perOnly('<section class="panel"><div class="panel-h"><h3>Annuaire</h3><p class="sub">BAL personnelles, toutes professions</p></div><div id="ch-ann"></div></section>') +
     '<section class="panel"><div class="panel-h"><h3>Couloirs, BAL personnelles</h3><p class="sub">taux d’émission par couloir</p></div><div id="ch-cper"></div></section>' +
     '<section class="panel"><div class="panel-h"><h3>Couloirs, BAL organisationnelles</h3><p class="sub">taux d’émission par couloir</p></div><div id="ch-corg"></div></section>' +
     '</div>';
@@ -2015,7 +2224,9 @@ function drawDeptSeries(code) {
   drawLines(document.getElementById('ch-ann'), { fmt: 'int', aria: 'Adresses publiées, sans signe de vie et à titulaire non actif, par fenêtre', series: [
     { label: 'Adresses publiées', color: COL[0], pts: serie('dept', code, qf('bal_publiees')) },
     { label: 'Publiées sans signe de vie', color: COL[1], pts: serie('dept', code, qf('pub_sans_signe_de_vie')) },
-    { label: 'BAL à titulaire non actif', color: COL[2], dash: true, pts: serie('dept', code, qf('bal_titulaire_non_actif')) }] });
+    { label: 'Publiées sollicitées', color: COL[4], pts: serie('dept', code, qf('pub_sans_vie_sollicitees')) },
+    { label: 'BAL à titulaire non actif', color: COL[2], dash: true, pts: serie('dept', code, qf('bal_titulaire_non_actif')) },
+    { label: 'Publiées à titulaire non actif', color: COL[3], dash: true, pts: serie('dept', code, qf('pub_titulaire_non_actif')) }] });
   ['PER', 'ORG'].forEach(t => {
     const groups = COULOIR_GROUPES.filter(g => g.key !== 'nc');
     const series = groups.map((g, n) => ({ label: g.label, color: 'var(--cat-' + (n + 1) + ')', pts: serie('dept', code, b => {
@@ -2047,13 +2258,37 @@ function renderMethode(app) {
     META.operateurs.muets.map(o => '<tr><td>' + esc(o.operateur) + '</td><td class="num">muet</td><td class="num">' + fmtInt(o.bal_parc) + '</td></tr>').join('') +
     META.operateurs.partiels.map(o => '<tr><td>' + esc(o.operateur) + '</td><td class="num">partiel</td><td class="num">' + fmtInt(o.bal_parc) + '</td></tr>').join('') +
     '</tbody></table></div></section>' +
+    '<section class="panel"><div class="panel-h"><h2>Volume mensuel national de messages émis</h2><p class="sub">France, tous types de BAL, tous opérateurs, par mois</p></div>' +
+    '<p class="small" style="margin:0 0 8px;max-width:90ch">C’est la seule série mensuelle du site : toutes les autres portent sur des fenêtres de deux mois. Elle additionne les lignes émises déclarées par chaque opérateur pour le mois (valeur manquante comptée 0).</p><div id="ch-q1"></div></section>' +
     '<section class="panel"><h2>Limites</h2><ol style="margin:10px 0 0;padding-left:20px;display:grid;gap:6px;max-width:90ch">' + META.limites.map(l => '<li>' + esc(l) + '</li>').join('') + '</ol></section>' +
     '<section class="panel"><h2>Établissements à cibler en priorité</h2><div style="display:grid;gap:8px;margin-top:10px;max-width:90ch">' +
     '<p><b>Liste « annuaire »</b> : établissements classés par nombre de BAL inactives qui reçoivent encore des messages (somme des trois types de BAL), puis par nombre de messages reçus par ces BAL.</p>' +
     '<p><b>Liste « usage »</b> : établissements d’au moins ' + META.config.seuil_bal_per_top_usage + ' BAL personnelles, classés par ' + (META.config.critere_top_usage === 'non_emission' ? 'part de BAL personnelles sans aucun envoi' : 'part de BAL personnelles inactives') + ', puis par nombre d’inactives. ' + (META.config.classer_mesure_absente ? 'Les établissements dont l’opérateur est muet ou partiel restent classés, sans mention particulière sur les pages du tableau de bord.' : 'Les établissements dont l’opérateur est muet ou partiel sont exclus des classements.') + '</p>' +
     '<p>Les BAL personnelles des établissements de moins de 5 BAL personnelles sont regroupées par département : elles entrent dans les totaux mais n’ont ni fiche ni rang. ' + fmtInt(META.etablissements.cles_e2_hors_e1) + ' structures présentes dans les séries mais absentes de la dernière photo (toutes leurs BAL ont été supprimées) entrent dans les totaux, sans fiche.</p></div></section>' +
+    '<section class="panel"><h2>Sources et traitement</h2><p style="margin-top:8px;max-width:90ch">' + esc(META.source) + '. Livraison n°4, reçue le ' + esc(new Date(META.date_livraison).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) + ' : requêtes T1 à T5 (usage par territoire, profession et mode), E1 à E3 (établissements du couloir Hôpital), Q1, Q3 et Q4 (qualité de la remontée), contrôle de volume 0.7. Les données sont agrégées au moment de la construction du site ; la page ne recalcule que des taux à partir d’effectifs.</p></section>' +
     '<section class="panel"><h2>Contrôles de cohérence</h2><p style="margin-top:8px">' + ok + ' contrôles sur ' + META.controles.length + ' passés à la construction des données : totaux de BAL personnelles identiques entre les tables pour chaque fenêtre, total des BAL et BAL actives conformes au contrôle de volume de l’ANS, détail par établissement égal au couloir Hôpital, liste de référence égale aux inactives du point zéro.</p></section>' +
     '</div>';
+  drawMonthly(document.getElementById('ch-q1'), META.q1_mensuel || []);
+}
+function drawMonthly(el, pts) {
+  if (!el || !pts.length) return;
+  const cw = Math.round(el.getBoundingClientRect().width) || 700;
+  const W = Math.max(320, Math.min(900, cw)), H = 250, mL = 58, mR = 14, mT = 16, mB = 34;
+  const x = d3.scalePoint().domain(pts.map(p => p.mois)).range([mL, W - mR]).padding(0.5);
+  const y = d3.scaleLinear().domain([0, d3.max(pts, p => p.lignes_emises) * 1.08]).nice(5).range([H - mB, mT]);
+  const svg = d3.select(el).html('').append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('class', 'lines').attr('role', 'img').attr('aria-label', 'Messages émis par mois, France');
+  y.ticks(5).forEach(t => { svg.append('line').attr('class', 'grid').attr('x1', mL).attr('x2', W - mR).attr('y1', y(t)).attr('y2', y(t)); svg.append('text').attr('x', mL - 6).attr('y', y(t) + 4).attr('text-anchor', 'end').text(d3.format('~s')(t).replace('M', ' M')); });
+  const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const lab = m => MO[+m.slice(5) - 1];
+  pts.forEach(p => svg.append('text').attr('x', x(p.mois)).attr('y', H - mB + 16).attr('text-anchor', 'middle').text(lab(p.mois)));
+  svg.append('text').attr('x', W - mR).attr('y', H - 4).attr('text-anchor', 'end').text(pts[pts.length - 1].mois.slice(0, 4));
+  svg.append('path').attr('class', 'ln').attr('stroke', 'var(--s1)').attr('d', d3.line().x(p => x(p.mois)).y(p => y(p.lignes_emises))(pts));
+  svg.append('g').selectAll('circle').data(pts).join('circle').attr('class', 'pt').attr('r', 3.5).attr('fill', 'var(--s1)').attr('cx', p => x(p.mois)).attr('cy', p => y(p.lignes_emises));
+  const step = x.step();
+  pts.forEach(p => svg.append('rect').attr('class', 'hov').attr('x', x(p.mois) - step / 2).attr('width', step).attr('y', mT).attr('height', H - mB - mT)
+    .on('mousemove', ev => showTip(ev, '<b>' + esc(p.label) + '</b>' + row('Messages émis', fmtInt(p.lignes_emises)))).on('mouseleave', hideTip));
+  d3.select(el).append('div').html('<details class="noprint" style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Valeurs</summary><div class="tblwrap"><table><thead><tr><th>Mois</th><th>Messages émis</th></tr></thead><tbody>' +
+    pts.map(p => '<tr><td>' + esc(p.label) + '</td><td class="num">' + fmtInt(p.lignes_emises) + '</td></tr>').join('') + '</tbody></table></div></details>');
 }
 
 })();
