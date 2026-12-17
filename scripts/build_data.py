@@ -4,10 +4,12 @@
 à partir d'une livraison BICOEUR (ANS) en CSV.
 
     python scripts/build_data.py --csv-dir <dossier> --out site/data [--config config.json]
+                                 [--bio-csv <synthese_mensuelle_nationale_AAAA-MM.csv>]
 
 Le script lit les CSV, contrôle la cohérence des volumes, agrège et écrit :
     meta.json, france.json, regions.json, departements.json, top10.json,
     etablissements/<REGION>.json
+et, si --bio-csv est fourni, biologie.json (page de travail #/travail/biologie).
 Il s'arrête avec un code de sortie non nul si un fichier obligatoire manque
 ou si un contrôle de cohérence ne passe pas.
 """
@@ -194,6 +196,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--csv-dir', required=True)
     ap.add_argument('--out', default='site/data')
+    ap.add_argument('--bio-csv', default=None,
+                    help='synthèse mensuelle nationale de la biologie (dossiers facturés, DMP) ; sans elle, biologie.json n’est pas écrit')
     ap.add_argument('--config', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'config.json'))
     args = ap.parse_args()
     cfg = json.load(open(args.config, encoding='utf-8'))
@@ -588,6 +592,12 @@ def main():
         'Opérateur muet : opérateur qui a des BAL au parc et n’a transmis ni émetteur ni connexion sur les deux mois de la fenêtre %s. Opérateur partiel : il n’en a transmis que sur un des deux mois.' % libelle_fenetre(fin_e1),
         'Alerte « connexions non transmises » : au moins %d %% des BAL de l’établissement sont sans information de connexion ; leur activité n’est mesurée que sur l’envoi de messages.' % round(100 * seuil_cx)]
     ecrire('meta.json', meta)
+    bio_json = os.path.join(out, 'biologie.json')
+    if args.bio_csv:
+        ecrire('biologie.json', construire_biologie(T4, args.bio_csv, cfg))
+    elif os.path.exists(bio_json):
+        os.remove(bio_json)
+        print('  biologie.json supprimé (option --bio-csv absente) : la page de travail affichera « Données non chargées »')
     ecrire('france.json', france)
     ecrire('regions.json', regions)
     ecrire('departements.json', departements)
@@ -597,6 +607,86 @@ def main():
     print('Opérateurs muets : %d, partiels : %d ; établissements concernés : %d / %d ; connexions non transmises : %d' % (
         len(muets), len(partiels), meta['operateurs']['nb_etab_muets'], meta['operateurs']['nb_etab_partiels'],
         meta['operateurs']['nb_etab_connexions']))
+
+
+# ---------------------------------------------------------------------------
+# Page de travail « Comptes rendus de biologie, MSS et DMP » (#/travail/biologie)
+# ---------------------------------------------------------------------------
+COULOIR_BIO = 'Biologie médicale'
+BIO_ETATS = ('consolidé', 'estimé', 'historique (non noté)')
+
+
+def lire_bio(path):
+    if not os.path.exists(path):
+        sys.exit('Fichier de synthèse biologie introuvable : %s' % path)
+    df = pd.read_csv(path, sep=';', decimal=',', encoding='utf-8', dtype={'mois': str, 'etat': str})
+    manque = [c for c in ['mois', 'etat', 'dossiers_factures', 'dmp_alimentes', 'taux_alimentation_pct'] if c not in df.columns]
+    if manque:
+        sys.exit('Synthèse biologie : colonne(s) manquante(s) : %s' % ', '.join(manque))
+    df['mois'] = df['mois'].str.strip()
+    df['etat'] = df['etat'].str.strip()
+    if not df['mois'].str.fullmatch(r'\d{4}-\d{2}').all():
+        sys.exit('Synthèse biologie : mois mal formé (attendu AAAA-MM) : %s' % ', '.join(df.loc[~df['mois'].str.fullmatch(r'\d{4}-\d{2}'), 'mois']))
+    if df['mois'].duplicated().any():
+        sys.exit('Synthèse biologie : mois en double : %s' % ', '.join(df.loc[df['mois'].duplicated(), 'mois']))
+    inconnus = sorted(set(df['etat']) - set(BIO_ETATS))
+    if inconnus:
+        sys.exit('Synthèse biologie : état inconnu : %s' % ', '.join(inconnus))
+    return df.sort_values('mois').reset_index(drop=True)
+
+
+def construire_biologie(T4, bio_path, cfg):
+    B = lire_bio(bio_path)
+    erreurs = []
+    mensuel = []
+    for r in B.itertuples():
+        calc = r.dmp_alimentes / r.dossiers_factures * 100
+        if abs(calc - r.taux_alimentation_pct) > 0.01 + 1e-9:
+            erreurs.append('%s : %d / %d × 100 = %.4f, taux du fichier %.2f' % (r.mois, r.dmp_alimentes, r.dossiers_factures, calc, r.taux_alimentation_pct))
+        mensuel.append(OrderedDict(mois=r.mois, label=libelle_mois(r.mois.replace('-', 'M')), etat=r.etat,
+                                   dossiers_factures=int(r.dossiers_factures), dmp_alimentes=int(r.dmp_alimentes),
+                                   taux_alimentation_pct=float(r.taux_alimentation_pct)))
+    if erreurs:
+        sys.exit('Synthèse biologie : taux d’alimentation du DMP incohérent (tolérance 0,01 point) :\n  ' + '\n  '.join(erreurs))
+    par_mois = {m['mois']: m for m in mensuel}
+
+    bio = T4[T4.couloir == COULOIR_BIO]
+    if bio.empty:
+        sys.exit('T4 : aucune ligne pour le couloir « %s ».' % COULOIR_BIO)
+    fenetres, ignorees = [], []
+    for fin in sorted(bio.fin.unique()):
+        m2 = '%s-%s' % (fin[:4], fin[5:])
+        p = mois_precedent(fin)
+        m1 = '%s-%s' % (p[:4], p[5:])
+        if m1 not in par_mois or m2 not in par_mois:
+            ignorees.append(fin)
+            continue
+        g = bio[bio.fin == fin]
+        app = g[g.type_bal == 'APP']
+        messages = i(g.lignes_emises.sum(min_count=1))
+        messages_app = i(app.lignes_emises.sum(min_count=1))
+        dossiers = par_mois[m1]['dossiers_factures'] + par_mois[m2]['dossiers_factures']
+        dmp = par_mois[m1]['dmp_alimentes'] + par_mois[m2]['dmp_alimentes']
+        fenetres.append(OrderedDict(
+            fin=fin, label=libelle_fenetre(fin), mois=[m1, m2],
+            messages_bio=messages, messages_bio_app=messages_app,
+            bal_app=i(app.total_bal.sum(min_count=1)), bal_app_emettrices=i(app.bal_actives_plancher.sum(min_count=1)),
+            dossiers=dossiers, dmp=dmp,
+            messages_pour_100_dossiers=(messages / dossiers * 100) if messages is not None and dossiers else None,
+            part_app=(messages_app / messages) if messages and messages_app is not None else None,
+            part_dmp=dmp / dossiers * 100 if dossiers else None,
+            estime=any(par_mois[m]['etat'] == 'estimé' for m in (m1, m2))))
+    if not fenetres:
+        sys.exit('Aucune fenêtre de T4 n’a ses deux mois dans la synthèse biologie.')
+    print('  biologie : %d fenêtres (%s à %s), %d mois (%s à %s)%s' % (
+        len(fenetres), fenetres[0]['fin'], fenetres[-1]['fin'], len(mensuel), mensuel[0]['mois'], mensuel[-1]['mois'],
+        ' ; fenêtres sans les deux mois : ' + ', '.join(ignorees) if ignorees else ''))
+    return OrderedDict(
+        source_fichier=os.path.basename(bio_path),
+        couloir=COULOIR_BIO,
+        date_livraison=cfg.get('date_livraison'),
+        annotations=cfg.get('fenetres_estivales', {}),
+        fenetres=fenetres, fenetres_ignorees=ignorees, mensuel=mensuel)
 
 
 if __name__ == '__main__':

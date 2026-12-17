@@ -362,6 +362,26 @@ th[aria-sort="ascending"] button.sort::after{content:" ▲"} th[aria-sort="desce
   .grid3{grid-template-columns:1fr 1fr 1fr;gap:6px}
   .band4{grid-template-columns:repeat(4,1fr);gap:6px}
 }
+.route-travail .filterbar,.route-travail .btn-filtres{display:none!important}
+.travail-band{background:var(--sig-annuaire-bg);border:1px solid var(--sig-annuaire);border-radius:10px;padding:10px 16px;color:var(--ink);position:sticky;top:0;z-index:15}
+.route-travail .topbar{position:static}
+.bio-kpis{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.bio-kpi .v{font-size:2.2rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.bio-kpi .u{color:var(--ink-2);margin-top:2px}
+.bio-kpi .eff{margin:8px 0 0;font-size:.875rem;color:var(--ink-2)}
+.bio-kpi .ec{margin:4px 0 0;font-size:.875rem;color:var(--muted)}
+.lines .bio-annot{fill:var(--surface-2)}
+.lines text.bio-annot-t{font-size:11px;fill:var(--ink-2)}
+.lines text.bio-dl{font-size:12px;fill:var(--ink)}
+.lines .bio-hist{fill:var(--surface-2)}
+.lines .bio-bar.hist{opacity:.45}
+.lines .bio-bar.est{stroke-width:1.2;stroke-dasharray:3 2}
+.lines path.ln.bio-faded{opacity:.45}
+.legend .sw.bio-annot-sw,.legend .sw.bio-hist-sw{background:var(--surface-2)}
+.bio-lim{border-color:var(--sig-annuaire)}
+.bio-lim ol{margin:10px 0 0;padding-left:20px;display:grid;gap:8px;max-width:90ch}
+.bio-lim p{margin:12px 0 0;max-width:90ch}
+@media print{.travail-band{position:static}}
 </style>
 </head>
 <body>
@@ -692,6 +712,7 @@ function parseHash() {
   if (parts[0] === 'region' && parts[1] && DATA.regions[parts[1]]) return { kind: 'region', code: parts[1] };
   if (parts[0] === 'etab' && parts[1]) return { kind: 'etab', code: decodeURIComponent(parts[1]) };
   if (parts[0] === 'methode') return { kind: 'methode' };
+  if (parts[0] === 'travail' && parts[1] === 'biologie') return { kind: 'biologie' };
   return { kind: 'home' };
 }
 function hrefFor(route) {
@@ -700,6 +721,7 @@ function hrefFor(route) {
   if (route.kind === 'region') p = '#/region/' + route.code;
   if (route.kind === 'etab') p = '#/etab/' + encodeURIComponent(route.code);
   if (route.kind === 'methode') p = '#/methode';
+  if (route.kind === 'biologie') return '#/travail/biologie';
   const q = new URLSearchParams();
   if (state.fin && state.fin !== META.derniere) q.set('f', state.fin);
   if (state.carte !== carteDefaut()) q.set('k', state.carte);
@@ -902,6 +924,15 @@ function render() {
   setWindow(state.fin);
   syncControls();
   hideTip();
+  const travail = state.route.kind === 'biologie';
+  document.body.classList.toggle('route-travail', travail);
+  setNoindex(travail);
+  if (travail) {
+    renderBiologie(app);
+    document.getElementById('mentions').textContent = BIO_FOOTER;
+    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+    return;
+  }
   if (state.route.kind === 'dept') renderDept(app, byCode.get(state.route.code));
   else if (state.route.kind === 'region') renderRegion(app, state.route.code);
   else if (state.route.kind === 'etab') renderEtab(app, state.route.code);
@@ -2359,6 +2390,201 @@ function renderMethode(app) {
     '</div>';
   drawMonthly(document.getElementById('ch-q1'), META.q1_mensuel || []);
 }
+/* ------------------------------------------------------------------ */
+/* Page de travail, non liée : #/travail/biologie                      */
+/* Comptes rendus de biologie : messages MSS et DMP                    */
+/* ------------------------------------------------------------------ */
+let BIO = null;
+const nfBio1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmt1 = v => (v == null || !isFinite(v) ? 'n. d.' : nfBio1.format(v));
+/* Écart calculé sur les valeurs affichées (arrondies au dixième), pour qu'il se vérifie à la lecture. */
+const r1 = v => Math.round(v * 10) / 10;
+const fmtEcart = d => (d == null || !isFinite(d) ? '' : new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(d) + ' pt' + (Math.abs(d) >= 2 ? 's' : ''));
+function setNoindex(on) {
+  let m = document.getElementById('meta-robots-travail');
+  if (on && !m) {
+    m = document.createElement('meta'); m.id = 'meta-robots-travail'; m.name = 'robots'; m.content = 'noindex, nofollow';
+    document.head.appendChild(m);
+  } else if (!on && m) m.remove();
+}
+const BIO_FOOTER = 'Sources : données ANS (BICOEUR, livraison n°4, fenêtres de janvier à octobre 2026), traitement DGRINES ; dossiers de biologie facturés et versés au DMP : fichier de synthèse mensuelle nationale [source à préciser par le commanditaire].';
+const BIO_LIMITES = '<h2 id="h-bio-lim">Limites de ce chiffrage (état au 17/12/2026)</h2><ol>' +
+  '<li><b>Un message n’est pas un compte rendu.</b> L’indicateur compte des lignes d’échange enregistrées par l’ANS. On ne sait pas encore si une ligne correspond à un message ou à un message par destinataire. Un même compte rendu peut être envoyé à plusieurs destinataires (prescripteur, médecin en copie, patient), envoyé deux fois (résultats partiels puis définitifs), et arriver dans plusieurs boîtes d’un même médecin (1,6 BAL par médecin en moyenne). Le ratio surestime donc la part de comptes rendus transmis par MSS : c’est un majorant.</li>' +
+  '<li><b>Les destinataires ne sont pas distingués.</b> On ne sait pas quelle part des messages va à la médecine de ville, à l’hôpital ou aux patients.</li>' +
+  '<li><b>Le périmètre des émetteurs.</b> Sont comptés les messages des BAL rattachées au secteur « Biologie médicale » de l’annuaire, c’est-à-dire les laboratoires de ville. Les laboratoires hospitaliers, comptés avec l’hôpital, sont exclus. Une BAL de laboratoire rattachée à un autre secteur, ou à aucun, est exclue : le numérateur peut être sous-estimé.</li>' +
+  '<li><b>Le dénominateur.</b> Un dossier facturé à l’Assurance maladie ne correspond pas exactement à un compte rendu. Les analyses non remboursées n’y figurent pas. Le dernier mois du fichier est une estimation.</li>' +
+  '<li><b>Des fenêtres de deux mois.</b> Les données MSS sont disponibles par fenêtres de deux mois qui se chevauchent (janvier-février, février-mars…). On ne peut pas en tirer des valeurs mensuelles. Une fenêtre se compare à une autre fenêtre, jamais à un mois.</li>' +
+  '<li><b>Pas de détail par laboratoire.</b> Côté MSS, les messages des laboratoires ne sont disponibles que par département, et un groupe de laboratoires envoie souvent depuis une boîte rattachée à son siège. Côté facturation, le fichier est national.</li>' +
+  '<li><b>Des remontées incomplètes.</b> Certains opérateurs de messagerie ont transmis des données partielles en mars et en mai 2026. L’effet sur les messages des laboratoires n’a pas été mesuré.</li>' +
+  '<li><b>MSS et DMP ne s’additionnent pas.</b> Un même compte rendu peut être envoyé par MSS et versé au DMP.</li></ol>' +
+  '<p><b>Pour lever ces limites</b>, une prochaine extraction devra fournir, par mois et par laboratoire (FINESS juridique et géographique) : le nombre de messages distincts, le nombre de lignes, et leur répartition par type de destinataire. Il faudra en face les dossiers facturés par laboratoire.</p>';
+
+function renderBiologie(app) {
+  crumb('Page de travail');
+  const head = '<div class="travail-band" role="note"><b>Page de travail, non diffusée.</b> Indicateur provisoire : lire les limites en bas de page avant toute utilisation.</div>';
+  const routeKey = location.hash;
+  const draw = () => {
+    if (location.hash !== routeKey) return;
+    if (!BIO) {
+      app.innerHTML = '<div class="stack">' + head + '<section class="panel"><h1>Comptes rendus de biologie : messages MSS et DMP</h1><p class="lede" style="margin-top:8px">Données non chargées.</p></section>' +
+        '<section class="panel bio-lim" aria-labelledby="h-bio-lim">' + BIO_LIMITES + '</section></div>';
+      return;
+    }
+    const W = BIO.fenetres;
+    const complets = W.filter(w => !w.estime);
+    const last = complets.length ? complets[complets.length - 1] : W[W.length - 1];
+    const an = last.fin.slice(0, 4);
+    const first = W.find(w => w.fin.slice(0, 4) === an) || W[0];
+    const kpi = (v, unite, eff, ecart) => '<div class="bio-kpi"><div class="v">' + v + '</div><div class="u">' + unite + '</div><p class="eff">' + eff + '</p>' +
+      (first !== last ? '<p class="ec">' + fmtEcart(ecart) + ' par rapport à ' + esc(first.label) + '</p>' : '') + '</div>';
+    app.innerHTML = '<div class="stack">' + head +
+      '<section class="panel"><p class="eyebrow">Travail en cours · laboratoires de biologie médicale de ville</p><h1>Comptes rendus de biologie : messages MSS et DMP</h1>' +
+      '<p class="lede" style="margin-top:8px">Pour chaque fenêtre de deux mois, les messages MSSanté envoyés par les laboratoires sont rapportés aux dossiers de biologie facturés à l’Assurance maladie sur les mêmes mois. Ce n’est pas une part de comptes rendus transmis par MSS (voir les limites).</p></section>' +
+      '<section class="panel" aria-labelledby="h-bio-kpi"><div class="panel-h"><h2 id="h-bio-kpi">' + esc(last.label) + (last.estime ? ' (estimé)' : '') + '</h2><p class="sub">dernière fenêtre complète</p></div><div class="bio-kpis">' +
+      kpi(fmt1(last.messages_pour_100_dossiers), 'messages MSS des laboratoires pour 100 dossiers facturés',
+        fmt1(last.messages_pour_100_dossiers) + ' pour 100 dossiers (' + fmtInt(last.messages_bio) + ' messages, ' + fmtInt(last.dossiers) + ' dossiers)',
+        r1(last.messages_pour_100_dossiers) - r1(first.messages_pour_100_dossiers)) +
+      kpi(fmt1(last.part_dmp) + ' %', 'des dossiers facturés versés au DMP',
+        fmt1(last.part_dmp) + ' % (' + fmtInt(last.dmp) + ' dossiers versés au DMP, ' + fmtInt(last.dossiers) + ' dossiers facturés)',
+        r1(last.part_dmp) - r1(first.part_dmp)) +
+      '</div></section>' +
+      '<section class="panel" aria-labelledby="h-bio-w"><div class="panel-h"><h2 id="h-bio-w">Par fenêtre de deux mois</h2><p class="sub">pour 100 dossiers de biologie facturés, France</p></div><div id="ch-bio-w"></div></section>' +
+      '<section class="panel" aria-labelledby="h-bio-t"><div class="panel-h"><h2 id="h-bio-t">Tableau par fenêtre</h2><p class="sub">couloir Biologie médicale ; les fenêtres se chevauchent et ne s’additionnent pas</p></div>' + bioTable(W) + '</section>' +
+      '<section class="panel" aria-labelledby="h-bio-m"><div class="panel-h"><h2 id="h-bio-m">Série mensuelle des dossiers de biologie</h2><p class="sub">France, par mois, depuis ' + esc(BIO.mensuel[0].label) + '</p></div>' +
+      '<p class="small" style="margin:0 0 8px;max-width:90ch">Dossiers facturés et dossiers versés au DMP (en haut), taux d’alimentation du DMP (en bas). Les deux graphiques partagent le même axe des mois. Cette série est mensuelle : elle ne se compare pas aux fenêtres de deux mois ci-dessus.</p><div id="ch-bio-m"></div></section>' +
+      '<section class="panel bio-lim" aria-labelledby="h-bio-lim">' + BIO_LIMITES + '</section>' +
+      '</div>';
+    /* Pied de page : période couverte lue dans les données (une prochaine livraison ajoutera des fenêtres) */
+    const ML = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const m0 = W[0].mois[0], m1 = W[W.length - 1].mois[1];
+    const per = ML[+m0.slice(5) - 1] + (m0.slice(0, 4) !== m1.slice(0, 4) ? ' ' + m0.slice(0, 4) : '') + ' à ' + ML[+m1.slice(5) - 1] + ' ' + m1.slice(0, 4);
+    document.getElementById('mentions').textContent = BIO_FOOTER.replace('janvier à octobre 2026', per);
+    drawBioWindows(document.getElementById('ch-bio-w'), W);
+    drawBioMonthly(document.getElementById('ch-bio-m'), BIO.mensuel);
+  };
+  if (BIO) { draw(); return; }
+  app.innerHTML = '<div class="stack">' + head + '<div class="loading">Chargement des données…</div></div>';
+  getJSON('data/biologie.json').then(d => { BIO = d; draw(); }).catch(() => draw());
+}
+
+function bioTable(W) {
+  return '<div class="tblwrap"><table><thead><tr><th>Fenêtre</th><th>Messages des labos</th><th>dont BAL applicatives</th><th>BAL applicatives émettrices</th><th>Dossiers facturés</th><th>Messages pour 100 dossiers</th><th>Part DMP</th></tr></thead><tbody>' +
+    W.map(w => '<tr><td style="white-space:nowrap">' + esc(w.label) + (w.estime ? ' <span class="muted">(estimé)</span>' : '') + '</td><td class="num">' + fmtInt(w.messages_bio) + '</td><td class="num">' + fmtInt(w.messages_bio_app) +
+      ' <span class="muted">(' + fmtPct(w.part_app) + ')</span></td><td class="num">' + fmtInt(w.bal_app_emettrices) + ' <span class="muted">sur ' + fmtInt(w.bal_app) + '</span></td><td class="num">' + fmtInt(w.dossiers) +
+      '</td><td class="num">' + fmt1(w.messages_pour_100_dossiers) + '</td><td class="num">' + fmt1(w.part_dmp) + ' %</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+
+/* Deux mesures de même unité (pour 100 dossiers facturés) : un seul axe. */
+function drawBioWindows(el, W) {
+  if (!el || !W.length) return;
+  const cw = Math.round(el.getBoundingClientRect().width) || 700;
+  const W_ = Math.max(320, Math.min(960, cw)), H = 300, mL = 44, mR = cw < 560 ? 16 : 150, mT = 28, mB = 34;
+  const S = [
+    { k: 'messages_pour_100_dossiers', nom: 'Messages MSS des laboratoires pour 100 dossiers', court: 'Messages MSS', col: 'var(--s1)', suf: '' },
+    { k: 'part_dmp', nom: 'Dossiers versés au DMP pour 100 dossiers (part DMP)', court: 'Part DMP', col: 'var(--s2)', suf: ' %' }];
+  const vals = W.flatMap(w => S.map(s => w[s.k])).filter(v => v != null);
+  const y = d3.scaleLinear().domain([Math.min(0, d3.min(vals)), Math.max(100, d3.max(vals))]).nice(5).range([H - mB, mT]);
+  const x = d3.scalePoint().domain(W.map(w => w.fin)).range([mL, W_ - mR]).padding(0.4);
+  const svg = d3.select(el).html('').append('svg').attr('viewBox', '0 0 ' + W_ + ' ' + H).attr('class', 'lines').attr('role', 'img')
+    .attr('aria-label', 'Messages MSS des laboratoires et part des dossiers versés au DMP, pour 100 dossiers facturés, par fenêtre de deux mois. Valeurs dans le tableau ci-dessous.');
+  y.ticks(5).forEach(t => { svg.append('line').attr('class', 'grid').attr('x1', mL).attr('x2', W_ - mR).attr('y1', y(t)).attr('y2', y(t)); svg.append('text').attr('x', mL - 6).attr('y', y(t) + 4).attr('text-anchor', 'end').text(t); });
+  const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const lab = f => { const m = +f.slice(5); return MO[(m + 10) % 12] + '-' + MO[m - 1]; };
+  const step = x.step();
+  /* Annotations (période estivale) : bande derrière la fenêtre */
+  Object.keys(BIO.annotations || {}).forEach(f => {
+    if (!x(f) && x(f) !== 0) return;
+    svg.append('rect').attr('class', 'bio-annot').attr('x', x(f) - step / 2).attr('width', step).attr('y', mT).attr('height', H - mB - mT);
+    svg.append('text').attr('class', 'bio-annot-t').attr('x', x(f)).attr('y', mT - 8).attr('text-anchor', 'middle').text('période estivale');
+  });
+  W.forEach((w, n) => { if (cw >= 560 || n % 2 === 0 || n === W.length - 1) svg.append('text').attr('x', x(w.fin)).attr('y', H - mB + 16).attr('text-anchor', 'middle').text(lab(w.fin)); });
+  svg.append('text').attr('x', W_ - mR).attr('y', H - 4).attr('text-anchor', 'end').text(W[W.length - 1].fin.slice(0, 4));
+  S.forEach(s => {
+    const pts = W.filter(w => w[s.k] != null);
+    for (let n = 1; n < pts.length; n++) {
+      const a = pts[n - 1], b = pts[n];
+      svg.append('path').attr('class', 'ln').attr('stroke', s.col).attr('stroke-dasharray', (a.estime || b.estime) ? '5 4' : null)
+        .attr('d', d3.line().x(w => x(w.fin)).y(w => y(w[s.k]))([a, b]));
+    }
+    svg.append('g').selectAll('circle').data(pts).join('circle').attr('class', 'pt').attr('r', 4).attr('cx', w => x(w.fin)).attr('cy', w => y(w[s.k]))
+      .attr('fill', w => w.estime ? 'var(--surface)' : s.col).attr('stroke', w => w.estime ? s.col : null).attr('stroke-dasharray', w => w.estime ? '2 2' : null);
+    const l = pts[pts.length - 1];
+    if (cw >= 560) svg.append('text').attr('class', 'bio-dl').attr('x', x(l.fin) + 10).attr('y', y(l[s.k]) + 4).text(s.court + ' : ' + fmt1(l[s.k]) + s.suf);
+  });
+  W.forEach(w => svg.append('rect').attr('class', 'hov').attr('x', x(w.fin) - step / 2).attr('width', step).attr('y', mT).attr('height', H - mB - mT)
+    .on('mousemove', ev => showTip(ev, '<b>' + esc(w.label) + (w.estime ? ' (estimé)' : '') + '</b>' + row('Messages pour 100 dossiers', fmt1(w.messages_pour_100_dossiers)) + row('Part DMP', fmt1(w.part_dmp) + ' %') +
+      row('Messages des labos', fmtInt(w.messages_bio)) + row('Dossiers facturés', fmtInt(w.dossiers)) + row('Versés au DMP', fmtInt(w.dmp)) + (BIO.annotations[w.fin] ? row('Note', esc(BIO.annotations[w.fin])) : '')))
+    .on('mouseleave', hideTip));
+  const est = W.some(w => w.estime);
+  d3.select(el).append('div').attr('class', 'legend').html(S.map(s => '<span><span class="sw" style="background:' + s.col + ';height:3px;vertical-align:3px"></span>' + esc(s.nom) + '</span>').join('') +
+    (est ? '<span><span class="sw" style="border:2px dashed var(--muted);background:none"></span>fenêtre comprenant un mois estimé</span>' : '') +
+    (Object.keys(BIO.annotations || {}).length ? '<span><span class="sw bio-annot-sw"></span>période estivale</span>' : ''));
+}
+
+/* Série mensuelle : barres (dossiers, DMP) en haut, taux en bas ; deux graphiques alignés plutôt qu'un double axe. */
+function drawBioMonthly(el, M) {
+  if (!el || !M.length) return;
+  const cw = Math.round(el.getBoundingClientRect().width) || 700;
+  const W_ = Math.max(320, Math.min(960, cw)), mL = 52, mR = 14;
+  const x = d3.scaleBand().domain(M.map(m => m.mois)).range([mL, W_ - mR]).paddingInner(0.2).paddingOuter(0.1);
+  const cls = m => m.etat === 'historique (non noté)' ? 'hist' : m.etat === 'estimé' ? 'est' : 'cons';
+  const tip = m => '<b>' + esc(m.label) + '</b> <span class="muted">' + esc(m.etat === 'historique (non noté)' ? 'historique, non contrôlé' : m.etat) + '</span>' +
+    row('Dossiers facturés', fmtInt(m.dossiers_factures)) + row('Versés au DMP', fmtInt(m.dmp_alimentes)) + row('Taux d’alimentation', fmt1(m.taux_alimentation_pct) + ' %');
+  const years = Array.from(new Set(M.map(m => m.mois.slice(0, 4))));
+  const axisX = (svg, H, mB) => years.forEach(a => { const f = M.find(m => m.mois.slice(0, 4) === a); svg.append('line').attr('class', 'grid').attr('x1', x(f.mois) - 1).attr('x2', x(f.mois) - 1).attr('y1', H - mB).attr('y2', H - mB + 6); svg.append('text').attr('x', x(f.mois)).attr('y', H - mB + 18).text(a); });
+  const hov = (svg, H, mT, mB) => M.forEach(m => svg.append('rect').attr('class', 'hov').attr('x', x(m.mois) - x.step() * 0.1).attr('width', x.step()).attr('y', mT).attr('height', H - mB - mT).on('mousemove', ev => showTip(ev, tip(m))).on('mouseleave', hideTip));
+  const histo = M.filter(m => cls(m) === 'hist');
+  const band = (svg, H, mT, mB, lbl) => {
+    if (!histo.length) return;
+    const x0 = x(histo[0].mois) - x.step() * 0.1, x1 = x(histo[histo.length - 1].mois) + x.bandwidth() + x.step() * 0.1;
+    svg.append('rect').attr('class', 'bio-hist').attr('x', x0).attr('width', x1 - x0).attr('y', mT).attr('height', H - mB - mT);
+    if (lbl) svg.append('text').attr('class', 'bio-annot-t').attr('x', (x0 + x1) / 2).attr('y', mT - 6).attr('text-anchor', 'middle').text('historique, non contrôlé');
+  };
+  /* Haut : barres */
+  let H = 260, mT = 22, mB = 26;
+  const y = d3.scaleLinear().domain([0, d3.max(M, m => m.dossiers_factures) * 1.05]).nice(4).range([H - mB, mT]);
+  const root = d3.select(el).html('');
+  let svg = root.append('svg').attr('viewBox', '0 0 ' + W_ + ' ' + H).attr('class', 'lines bio-m').attr('role', 'img')
+    .attr('aria-label', 'Dossiers de biologie facturés et dossiers versés au DMP par mois, en millions. Valeurs dans le tableau « Valeurs ».');
+  band(svg, H, mT, mB, true);
+  y.ticks(4).forEach(t => { svg.append('line').attr('class', 'grid').attr('x1', mL).attr('x2', W_ - mR).attr('y1', y(t)).attr('y2', y(t)); svg.append('text').attr('x', mL - 6).attr('y', y(t) + 4).attr('text-anchor', 'end').text(t === 0 ? '0' : nfBio1.format(t / 1e6).replace(',0', '') + ' M'); });
+  const bw = x.bandwidth() / 2;
+  M.forEach(m => {
+    const c = cls(m);
+    [['dossiers_factures', 'var(--s5)', 0], ['dmp_alimentes', 'var(--s2)', bw]].forEach(([k, col, dx]) => {
+      svg.append('rect').attr('class', 'bio-bar ' + c).attr('x', x(m.mois) + dx).attr('width', Math.max(1, bw - 0.5)).attr('y', y(m[k])).attr('height', y(0) - y(m[k]))
+        .attr('fill', c === 'est' ? 'none' : col).attr('stroke', c === 'est' ? col : null);
+    });
+  });
+  axisX(svg, H, mB); hov(svg, H, mT, mB);
+  /* Bas : taux */
+  H = 190; mT = 16; mB = 26;
+  const yt = d3.scaleLinear().domain([0, Math.max(50, d3.max(M, m => m.taux_alimentation_pct))]).nice(5).range([H - mB, mT]);
+  svg = root.append('svg').attr('viewBox', '0 0 ' + W_ + ' ' + H).attr('class', 'lines bio-m').attr('role', 'img').attr('aria-label', 'Taux d’alimentation du DMP par mois, en pourcentage des dossiers facturés.');
+  band(svg, H, mT, mB, false);
+  yt.ticks(5).forEach(t => { svg.append('line').attr('class', 'grid').attr('x1', mL).attr('x2', W_ - mR).attr('y1', yt(t)).attr('y2', yt(t)); svg.append('text').attr('x', mL - 6).attr('y', yt(t) + 4).attr('text-anchor', 'end').text(t + ' %'); });
+  const cx = m => x(m.mois) + x.bandwidth() / 2;
+  for (let n = 1; n < M.length; n++) {
+    const a = M[n - 1], b = M[n];
+    svg.append('path').attr('class', 'ln' + (cls(a) === 'hist' && cls(b) === 'hist' ? ' bio-faded' : '')).attr('stroke', 'var(--s2)')
+      .attr('stroke-dasharray', cls(b) === 'est' || cls(a) === 'est' ? '5 4' : null).attr('d', d3.line().x(cx).y(m => yt(m.taux_alimentation_pct))([a, b]));
+  }
+  const l = M[M.length - 1];
+  svg.append('circle').attr('class', 'pt').attr('r', 4).attr('cx', cx(l)).attr('cy', yt(l.taux_alimentation_pct)).attr('fill', cls(l) === 'est' ? 'var(--surface)' : 'var(--s2)').attr('stroke', 'var(--s2)');
+  axisX(svg, H, mB); hov(svg, H, mT, mB);
+  const est = M.filter(m => cls(m) === 'est');
+  root.append('div').attr('class', 'legend').html(
+    '<span><span class="sw" style="background:var(--s5)"></span>Dossiers de biologie facturés</span>' +
+    '<span><span class="sw" style="background:var(--s2)"></span>Dossiers versés au DMP</span>' +
+    '<span><span class="sw" style="background:var(--s2);height:3px;vertical-align:3px"></span>Taux d’alimentation du DMP (graphique du bas)</span>' +
+    (histo.length ? '<span><span class="sw bio-hist-sw"></span>historique, non contrôlé (' + esc(histo[0].label) + ' à ' + esc(histo[histo.length - 1].label) + ')</span>' : '') +
+    (est.length ? '<span><span class="sw" style="border:2px dashed var(--muted);background:none"></span>estimé (' + est.map(m => esc(m.label)).join(', ') + ')</span>' : ''));
+  root.append('div').html('<details class="noprint" style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Valeurs</summary><div class="tblwrap scroll-y"><table><thead><tr><th>Mois</th><th>État</th><th>Dossiers facturés</th><th>Versés au DMP</th><th>Taux d’alimentation</th></tr></thead><tbody>' +
+    M.slice().reverse().map(m => '<tr><td>' + esc(m.label) + '</td><td>' + esc(m.etat === 'historique (non noté)' ? 'historique, non contrôlé' : m.etat) + '</td><td class="num">' + fmtInt(m.dossiers_factures) + '</td><td class="num">' + fmtInt(m.dmp_alimentes) + '</td><td class="num">' + fmt1(m.taux_alimentation_pct) + ' %</td></tr>').join('') +
+    '</tbody></table></div></details>');
+}
+
 function drawMonthly(el, pts) {
   if (!el || !pts.length) return;
   const cw = Math.round(el.getBoundingClientRect().width) || 700;

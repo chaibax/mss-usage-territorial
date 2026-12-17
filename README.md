@@ -43,10 +43,27 @@ D3 7.9.0 est chargé depuis cdnjs en version épinglée. Aucun stockage navigate
    Le script s'arrête (code de sortie non nul) si un fichier obligatoire manque ou si un contrôle de cohérence échoue :
    totaux de BAL personnelles identiques entre T1, T1N, T1I, T3, T4, Q3, Q4 et le contrôle 0.7 pour chaque fenêtre,
    total des BAL et BAL actives conformes au contrôle 0.7, E1 = T4 couloir Hôpital, E3 = inactives E1 au point zéro.
+   Option `--bio-csv <fichier>` : synthèse mensuelle nationale de la biologie (par exemple
+   `synthese_mensuelle_nationale_2026-11.csv`, point-virgule, virgule décimale). Elle produit `site/data/biologie.json`
+   pour la page de travail ci-dessous ; sans l'option, ce fichier n'est pas écrit (un ancien est supprimé) et la page
+   affiche « Données non chargées ». Le script s'arrête si `dmp_alimentes / dossiers_factures × 100` s'écarte de
+   `taux_alimentation_pct` de plus de 0,01 point.
+
+   ```
+   python3 scripts/build_data.py --csv-dir <dossier> --bio-csv <synthese_mensuelle_nationale_AAAA-MM.csv> --out site/data
+   ```
 4. Pour la livraison n°4 seulement : `python3 scripts/test_acceptance.py site/data` (28 contrôles d’acceptation, dont messages par type de BAL, BAL inactives qui reçoivent, Q1 mensuel).
 
 Les nouvelles fenêtres (2026M11, 2026M12…) et les lignes E3 postérieures au point zéro sont prises en compte sans
 modifier le site : la dernière fenêtre, le point zéro et la fenêtre de E1 sont lus dans `meta.json`.
+
+## Page de travail non publiée : biologie
+
+`#/travail/biologie` : « Comptes rendus de biologie : messages MSS et DMP ». Messages MSSanté émis par le couloir
+Biologie médicale (T4) pour 100 dossiers de biologie facturés, et part des dossiers versés au DMP, par fenêtre de deux
+mois ; série mensuelle des dossiers depuis 2022. La page n'est liée depuis aucune autre page ; elle ajoute
+`<meta name="robots" content="noindex, nofollow">` tant qu'elle est ouverte. Ses données (`biologie.json`) ne sont
+chargées qu'à l'ouverture de la route. Contrôles d'acceptation du brief du 17/12/2026 dans `scripts/test_acceptance.py`.
 
 ## Déployer
 

@@ -99,6 +99,25 @@ for t, (n, e, a) in {'ORG': (111286, 33824, 44483), 'APP': (8055, 3725, 3920)}.i
           (b[0], t4('2026M10', t, k='bal_actives_plancher'), pct(t4('2026M10', t, k='bal_actives_plancher'), b[0]),
            t4('2026M10', t, k='bal_actives_plafond'), pct(t4('2026M10', t, k='bal_actives_plafond'), b[0])))
 
+# Page de travail biologie (brief du 17/12/2026, § 4), si biologie.json a été produit
+if os.path.exists(os.path.join(D, 'biologie.json')):
+    bio = J('biologie.json')
+    W = {w['fin']: w for w in bio['fenetres']}
+    r1 = lambda v: round(v, 1)
+    for fin, (msg, app, dos, p100, pdmp) in {
+            '2026M02': (15385434, 14914446, 20837669, 73.8, 38.1), '2026M03': (16339182, 15831605, 22158937, 73.7, 37.1),
+            '2026M04': (16940011, 16409837, 22734657, 74.5, 37.0), '2026M05': (15770753, 15270762, 21178021, 74.5, 37.6),
+            '2026M06': (16239111, 15713981, 22008173, 73.8, 37.5), '2026M07': (17132817, 16594710, 23015438, 74.4, 36.7),
+            '2026M08': (15845584, 15331932, 19918355, 79.6, 38.9), '2026M09': (16888463, 16252419, 21009868, 80.4, 41.9),
+            '2026M10': (19035609, 18259649, 24105210, 79.0, 42.9)}.items():
+        w = W[fin]
+        check('Biologie %s : messages, dont APP, dossiers, pour 100, part DMP' % fin, (msg, app, dos, p100, pdmp),
+              (w['messages_bio'], w['messages_bio_app'], w['dossiers'], r1(w['messages_pour_100_dossiers']), r1(w['part_dmp'])))
+    m = {x['mois']: x for x in bio['mensuel']}['2026-09']
+    check('Biologie septembre 2026 : dossiers, DMP, taux', (12249090, 5113169, 41.74),
+          (m['dossiers_factures'], m['dmp_alimentes'], round(100 * m['dmp_alimentes'] / m['dossiers_factures'], 2)))
+    check('Biologie 2026M10 : BAL applicatives, émettrices', (754, 598), (W['2026M10']['bal_app'], W['2026M10']['bal_app_emettrices']))
+
 ko = 0
 for nom, a, o, ok in res:
     print(('OK   ' if ok else 'ÉCHEC'), nom, '' if ok else ': attendu %r, obtenu %r' % (a, o))
