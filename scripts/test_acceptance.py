@@ -99,6 +99,30 @@ for t, (n, e, a) in {'ORG': (111286, 33824, 44483), 'APP': (8055, 3725, 3920)}.i
           (b[0], t4('2026M10', t, k='bal_actives_plancher'), pct(t4('2026M10', t, k='bal_actives_plancher'), b[0]),
            t4('2026M10', t, k='bal_actives_plafond'), pct(t4('2026M10', t, k='bal_actives_plafond'), b[0])))
 
+# Vue établissement et différence avec l'observatoire (brief du 22/12/2026, § 5)
+f3 = lambda k: q[K3.index(k)]
+check('Publiées inactives 2026M10', (237465, 498086, 47.7),
+      (f3('pub_sans_signe_de_vie'), f3('bal_publiees'), pct(f3('pub_sans_signe_de_vie'), f3('bal_publiees'))))
+check('Publiées inactives sans information de connexion', (140356, 59),
+      (f3('dont_pub_sans_info_connexion'), round(100 * f3('dont_pub_sans_info_connexion') / f3('pub_sans_signe_de_vie'))))
+hop = lambda fin, t, k: t4(fin, t, 'Hôpital', k)
+for fin, t, att in [('2026M10', 'PER', (207230, 38600, 18.6, 63741, 30.8)), ('2026M02', 'PER', (195491, 38950, 19.9, 59281, 30.3)),
+                    ('2026M10', 'ORG', (63462, 21454, 33.8, 25372, 40.0)), ('2026M10', 'APP', (4377, 2176, 49.7, 2235, 51.1))]:
+    n, e, a = (hop(fin, t, k) for k in ('total_bal', 'bal_actives_plancher', 'bal_actives_plafond'))
+    check('Hôpital %s %s : parc, émission, activité' % (t, fin), att, (n, e, pct(e, n), a, pct(a, n)))
+check('Hôpital, BAL inactives qui reçoivent', (108747, 102273, 6158, 316),
+      tuple(hop('2026M10', t, 'bal_inactives_destinataires') for t in (None, 'PER', 'ORG', 'APP')))
+et = meta['etablissements']
+check('Établissements suivis (EG, EJ)', (4193, 3456, 737), (et['nb'], et['nb_par_type']['EG'], et['nb_par_type']['EJ']))
+check('Établissements suivis, somme des régions', et['nb'], sum(et['nb_par_region'].values()))
+check('Établissements suivis, Bretagne', 182, et['nb_par_region']['BRE'])
+le = et['lecture']
+check('Phrase de lecture', (100, 264, 70, 143489), (le['seuil'], le['nb'], round(100 * le['inactives'] / le['total_inactives']), le['total_inactives']))
+idx = J('etablissements/index.json')
+pont = [v for v in idx.values() if 'PONTCHAILLOU' in v[0]]
+check('Index : « pontchaillou »', (2, True), (len(pont), ['CHRU RENNES SITE PONTCHAILLOU', '35', '350000741', 'EG', 'BRE'] in pont))
+check('Index : aucun regroupement', 0, sum(k.startswith('REGROUPE-') for k in idx))
+
 ko = 0
 for nom, a, o, ok in res:
     print(('OK   ' if ok else 'ÉCHEC'), nom, '' if ok else ': attendu %r, obtenu %r' % (a, o))

@@ -1,5 +1,6 @@
 {
   "seuil_bal_per_top_usage": 50,
+  "seuil_inactives_phrase_lecture": 100,
   "critere_top_usage": "inactivite",
   "classer_mesure_absente": true,
   "seuil_masquage": 10,

@@ -100,7 +100,7 @@ DEFINITIONS = OrderedDict([
     ('BAL active', 'A envoyé au moins un message sur la fenêtre de deux mois, ou s’est connectée depuis le début de la fenêtre. Une BAL dont l’opérateur ne transmet pas la date de connexion et qui n’a rien envoyé est comptée inactive, même si elle est peut-être consultée.'),
     ('Taux d’émission (plancher)', 'Part des BAL qui ont envoyé au moins un message. C’est l’indicateur de tendance : il est mesuré de la même façon chez tous les opérateurs qui remontent leurs échanges.'),
     ('Taux d’activité (plafond)', 'Part des BAL actives au sens ci-dessus. C’est l’indicateur de niveau. Il dépend de la transmission des connexions par l’opérateur.'),
-    ('Adresse publiée sans signe de vie', 'BAL publiée dans l’annuaire (hors liste rouge) et inactive.'),
+    ('Adresse publiée inactive', 'BAL publiée dans l’annuaire (hors liste rouge) et inactive.'),
     ('Sollicitée', 'A reçu au moins un message sur la fenêtre, hors expéditeur usager@patient.mssante.fr. Disponible à partir de la fenêtre 2026M10 (sept.-oct. 2026).'),
     ('Sans information de connexion', 'L’opérateur n’a transmis que la valeur par défaut, ou la BAL est absente du relevé des connexions.'),
     ('Liste de référence de l’objectif régional', 'BAL du couloir Hôpital inactives au point zéro (sept.-oct. 2026). Une BAL sort de la liste si elle est supprimée ou redevient active.'),
@@ -578,8 +578,23 @@ def main():
                                nb_etab=len(etabs)),
         etablissements=OrderedDict(fichiers=fichiers_etab, cles_e2_hors_e1=n_hors, cles_e2=n_cles_e2),
         controles=resultats)
-    index = OrderedDict((et['cle'], [et['nom'], et['dept']]) for et in etabs.values())
+    # Index léger : recherche nationale d'un établissement sans charger les fichiers régionaux
+    index = OrderedDict((et['cle'], [et['nom'], et['dept'], et['finess'], et['type_id'], et['region']]) for et in etabs.values())
     ecrire('etablissements/index.json', index)
+    # Vue établissement de l'accueil : dénombrements et phrase de lecture (E1, dernière fenêtre).
+    # Les regroupements REGROUPE-<dept> restent dans les totaux de boîtes, pas dans le nombre d'établissements.
+    seuil_lecture = cfg.get('seuil_inactives_phrase_lecture', 100)
+    inact_per = {cle: (et['e1'].get('PER') or [0] * len(K_E1))[ki['nb_inactives']] or 0 for cle, et in etabs.items()}
+    gros = [v for v in inact_per.values() if v >= seuil_lecture]
+    tot_inact = tot(E1, 'nb_inactives', fin_e1, type_bal='PER')
+    par_type, par_reg = defaultdict(int), defaultdict(int)
+    for et in etabs.values():
+        par_type[et['type_id']] += 1
+        par_reg[et['region']] += 1
+    meta['etablissements']['nb'] = len(etabs)
+    meta['etablissements']['nb_par_type'] = OrderedDict(sorted(par_type.items()))
+    meta['etablissements']['nb_par_region'] = OrderedDict((rc, par_reg.get(rc, 0)) for rc in REGIONS)
+    meta['etablissements']['lecture'] = OrderedDict(seuil=seuil_lecture, nb=len(gros), inactives=sum(gros), total_inactives=tot_inact)
     meta['definitions'] = DEFINITIONS
     meta['limites'] = LIMITES
     meta['regles_qualite'] = [
