@@ -100,7 +100,7 @@ DEFINITIONS = OrderedDict([
     ('BAL active', 'A envoyé au moins un message sur la fenêtre de deux mois, ou s’est connectée depuis le début de la fenêtre. Une BAL dont l’opérateur ne transmet pas la date de connexion et qui n’a rien envoyé est comptée inactive, même si elle est peut-être consultée.'),
     ('Taux d’émission (plancher)', 'Part des BAL qui ont envoyé au moins un message. C’est l’indicateur de tendance : il est mesuré de la même façon chez tous les opérateurs qui remontent leurs échanges.'),
     ('Taux d’activité (plafond)', 'Part des BAL actives au sens ci-dessus. C’est l’indicateur de niveau. Il dépend de la transmission des connexions par l’opérateur.'),
-    ('Adresse publiée sans signe de vie', 'BAL publiée dans l’annuaire (hors liste rouge) et inactive.'),
+    ('Adresse publiée inactive', 'BAL publiée dans l’annuaire (hors liste rouge) et inactive.'),
     ('Sollicitée', 'A reçu au moins un message sur la fenêtre, hors expéditeur usager@patient.mssante.fr. Disponible à partir de la fenêtre 2026M10 (sept.-oct. 2026).'),
     ('Sans information de connexion', 'L’opérateur n’a transmis que la valeur par défaut, ou la BAL est absente du relevé des connexions.'),
     ('Liste de référence de l’objectif régional', 'BAL du couloir Hôpital inactives au point zéro (sept.-oct. 2026). Une BAL sort de la liste si elle est supprimée ou redevient active.'),

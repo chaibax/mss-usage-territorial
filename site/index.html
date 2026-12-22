@@ -60,6 +60,8 @@ h1{font-size:1.65rem;line-height:1.2}
 h2{font-size:1.25rem;line-height:1.3}
 h3{font-size:1.02rem;line-height:1.35}
 p{margin:0}
+#h-obs,#h-top{scroll-margin-top:150px}
+#h-obs:focus,#h-top:focus{outline:none}
 .muted{color:var(--muted)}
 .small{font-size:.875rem}
 .tab{font-variant-numeric:tabular-nums}
@@ -332,8 +334,10 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
 th button.sort{all:unset;cursor:pointer;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit}
 th button.sort:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 th[aria-sort="ascending"] button.sort::after{content:" ▲"} th[aria-sort="descending"] button.sort::after{content:" ▼"}
+.note-obs{margin-top:10px;font-size:.85rem;color:var(--ink-2);max-width:90ch}
 .searchrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
 .searchrow input,.searchrow select{font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--hair-2);border-radius:6px;padding:6px 9px;min-width:220px}
+table.txt th,table.txt td{text-align:left;white-space:normal;text-transform:none;letter-spacing:0;font-size:.9rem}
 .etabtbl td:first-child{white-space:normal;min-width:220px}
 .scroll-y{max-height:560px;overflow:auto}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:.92rem}
@@ -484,6 +488,10 @@ const TYPE_OF = { per: 'PER', org: 'ORG', app: 'APP' };
 const TYPE_LAB = { PER: 'personnelles', ORG: 'organisationnelles', APP: 'applicatives' };
 const TYPE_LAB1 = { PER: 'Personnelles', ORG: 'Organisationnelles', APP: 'Applicatives' };
 const TYPE_ADJ = { PER: 'personnel', ORG: 'organisationnel', APP: 'applicatif' };
+/* Différence avec l'observatoire de la e-santé (ANS) : texte unique, repris sous chaque bloc concerné.
+   À ajuster ici seulement ; le détail est sur la page Méthode (methodeObsHTML). */
+const NOTE_OBS = 'Inactive : ni envoi ni connexion connue sur deux mois. L’observatoire de la e-santé (ANS) se fonde sur la connexion seule et compte comme actives les boîtes créées depuis moins d’un an : ses chiffres peuvent donc différer.';
+function noteObs() { return '<p class="note-obs">' + NOTE_OBS + ' <a href="' + hrefFor({ kind: 'methode', sec: 'observatoire' }) + '">En savoir plus</a></p>'; }
 const PER_ONLY = 'Disponible pour les BAL personnelles uniquement';
 function selT() { return TYPE_OF[state.bal] || 'PER'; }
 function autreT() { return state.bal === 'per' ? 'ORG' : 'PER'; }
@@ -664,7 +672,7 @@ function diagnostic(bloc, prof) {
 function signals(bloc, prof) {
   const q = qual(bloc); const m = medians(prof); const out = [];
   if (q.mortes != null && m.mortes != null && q.mortes > m.mortes) {
-    out.push({ kind: 'annuaire', title: 'annuaire à assainir', text: fmtPct(q.mortes) + ' des adresses publiées sont sans signe de vie (' + fmtInt(q.q.pub_sans_signe_de_vie) + '), dont ' + fmtInt(q.q.pub_sans_vie_sollicitees) + (q.sollicitees == null ? '' : ', soit ' + fmtPct(q.sollicitees) + ' d’entre elles,') + ' reçoivent encore des messages professionnels.' });
+    out.push({ kind: 'annuaire', title: 'annuaire à assainir', text: fmtPct(q.mortes) + ' des adresses publiées sont inactives (' + fmtInt(q.q.pub_sans_signe_de_vie) + '), dont ' + fmtInt(q.q.pub_sans_vie_sollicitees) + (q.sollicitees == null ? '' : ', soit ' + fmtPct(q.sollicitees) + ' d’entre elles,') + ' reçoivent encore des messages professionnels.' });
   }
   return out;
 }
@@ -688,12 +696,15 @@ function parseHash() {
   state.carte = CARTES[q.get('k')] ? q.get('k') : carteDefaut();
   if (CARTES[state.carte].per && state.bal !== 'per') state.carte = carteDefaut();
   const parts = path.split('/').filter(Boolean);
-  if (parts[0] === 'dept' && parts[1] && byCode.has(parts[1])) return { kind: 'dept', code: parts[1] };
-  if (parts[0] === 'region' && parts[1] && DATA.regions[parts[1]]) return { kind: 'region', code: parts[1] };
+  const sec = SECTIONS[q.get('sec')] ? q.get('sec') : null;   /* section de la page à atteindre */
+  if (parts[0] === 'dept' && parts[1] && byCode.has(parts[1])) return { kind: 'dept', code: parts[1], sec };
+  if (parts[0] === 'region' && parts[1] && DATA.regions[parts[1]]) return { kind: 'region', code: parts[1], sec };
   if (parts[0] === 'etab' && parts[1]) return { kind: 'etab', code: decodeURIComponent(parts[1]) };
-  if (parts[0] === 'methode') return { kind: 'methode' };
+  if (parts[0] === 'methode') return { kind: 'methode', sec };
   return { kind: 'home' };
 }
+/* Sections atteignables par l'adresse (?sec=) : identifiant du titre visé */
+const SECTIONS = { observatoire: 'h-obs', etablissements: 'h-top' };
 function hrefFor(route) {
   let p = '#/';
   if (route.kind === 'dept') p = '#/dept/' + route.code;
@@ -710,6 +721,7 @@ function hrefFor(route) {
   if (state.couloir !== 'tous') q.set('c', state.couloir);
   if (state.maille !== 'dept') q.set('g', state.maille);
   if (state.bal !== 'per') q.set('type', selT());
+  if (route.sec) q.set('sec', route.sec);
   const s = q.toString();
   return p + (s ? '?' + s : '');
 }
@@ -908,7 +920,9 @@ function render() {
   else if (state.route.kind === 'methode') renderMethode(app);
   else renderHome(app);
   renderMentions();
-  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  const cible = state.route.sec && document.getElementById(SECTIONS[state.route.sec]);
+  if (cible) { cible.setAttribute('tabindex', '-1'); cible.scrollIntoView({ block: 'start' }); cible.focus({ preventScroll: true }); }
+  else window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
 function renderMentions() {
@@ -1048,9 +1062,9 @@ function inactRecHTML() {
     (!dispo ? '<p class="small muted">Mesure disponible à partir de la fenêtre ' + esc(winLabel(META.fenetre_e1)) + '. Choisissez cette fenêtre pour l’afficher.</p>' :
     '<div class="ann">' +
     box(fmtInt(tot), 'boîtes inactives qui ont reçu au moins un message', TYPES.map(t => fmtInt(pt[t].d) + ' ' + TYPE_LAB[t]).join(', ')) +
-    box(fmtInt(Q.pub_sans_vie_sollicitees), 'dont adresses publiées à l’annuaire', 'BAL personnelles publiées, sans signe de vie, sollicitées' + (Q.pub_sans_signe_de_vie ? ' (' + fmtPct(ratio(Q.pub_sans_vie_sollicitees, Q.pub_sans_signe_de_vie)) + ' des ' + fmtInt(Q.pub_sans_signe_de_vie) + ' publiées sans signe de vie)' : '')) +
+    box(fmtInt(Q.pub_sans_vie_sollicitees), 'dont adresses publiées à l’annuaire', 'BAL personnelles publiées, inactives, qui reçoivent des messages' + (Q.pub_sans_signe_de_vie ? ' (' + fmtPct(ratio(Q.pub_sans_vie_sollicitees, Q.pub_sans_signe_de_vie)) + ' des ' + fmtInt(Q.pub_sans_signe_de_vie) + ' publiées inactives)' : '')) +
     box(fmtInt(Q.pub_titulaire_non_actif), 'adresses publiées dont le titulaire n’est plus actif au RPPS', fmtPct(ratio(Q.pub_titulaire_non_actif, Q.bal_publiees)) + ' des ' + fmtInt(Q.bal_publiees) + ' adresses personnelles publiées') +
-    '</div><p class="small" style="margin-top:10px">Ces boîtes reçoivent des messages sans montrer de signe d’utilisation sur deux mois.</p>') +
+    '</div><p class="small" style="margin-top:10px">Ces boîtes ont reçu des messages alors qu’elles n’ont ni envoi ni connexion connue sur deux mois.</p>') + noteObs() +
     '</section>';
 }
 
@@ -1578,7 +1592,7 @@ function renderRegion(app, code) {
   document.getElementById('btn-print').addEventListener('click', () => window.print());
 }
 function sigsHTML(sigs) {
-  if (!sigs.length) return '<div class="sigs"><span class="sig ok"><span class="ic" aria-hidden="true">✓</span><span>Ni la part d’adresses publiées mortes ni la part de boîtes sans information de connexion ne dépassent la médiane de métropole.</span></span></div>';
+  if (!sigs.length) return '<div class="sigs"><span class="sig ok"><span class="ic" aria-hidden="true">✓</span><span>Ni la part d’adresses publiées inactives ni la part de boîtes sans information de connexion ne dépassent la médiane de métropole.</span></span></div>';
   return '<div class="sigs">' + sigs.map(s => '<span class="sig ' + s.kind + '"><span class="ic" aria-hidden="true">!</span><span><b>' + esc(s.title) + '</b> : ' + esc(s.text) + '</span></span>').join('') + '</div>';
 }
 function deptTable(depts, hlCode) {
@@ -1651,14 +1665,14 @@ function annuaireHTML(bloc, q, of) {
   return '<section class="panel"><div class="panel-h"><h2>Annuaire et qualité de la mesure' + hq('annuaire') + '</h2><p class="sub">toutes professions, boîtes personnelles ' + of + '</p></div>' +
     '<div class="ann">' +
     '<div class="box"><span class="v tab">' + fmtInt(Q.bal_publiees) + '</span><span class="l">adresses publiées à l’annuaire</span><span class="p">sur ' + fmtInt(Q.total_bal_per) + ' boîtes personnelles</span></div>' +
-    '<div class="box"><span class="v tab">' + (q.mortes == null ? 'n. d.' : fmtPct(q.mortes)) + '</span><span class="l">adresses publiées sans signe de vie</span><span class="p">' + fmtInt(Q.pub_sans_signe_de_vie) + ' adresses publiées et inactives sur la fenêtre</span><div class="meter" aria-hidden="true"><div style="width:' + Math.round((q.mortes || 0) * 100) + '%"></div></div></div>' +
+    '<div class="box"><span class="v tab">' + (q.mortes == null ? 'n. d.' : fmtPct(q.mortes)) + '</span><span class="l">adresses publiées inactives</span><span class="p">' + fmtInt(Q.pub_sans_signe_de_vie) + ' adresses publiées et inactives sur la fenêtre</span><div class="meter" aria-hidden="true"><div style="width:' + Math.round((q.mortes || 0) * 100) + '%"></div></div></div>' +
     '<div class="box"><span class="v tab">' + (q.sollicitees == null ? 'n. d.' : fmtPct(q.sollicitees)) + '</span><span class="l">de ces adresses reçoivent encore des messages</span><span class="p">' + (Q.pub_sans_vie_sollicitees == null ? 'mesure disponible à partir de la fenêtre ' + esc(winLabel(META.fenetre_e1)) : fmtInt(Q.pub_sans_vie_sollicitees) + ' adresses sollicitées') + '</span><div class="meter" aria-hidden="true"><div style="width:' + Math.round((q.sollicitees || 0) * 100) + '%"></div></div></div>' +
     '</div>' +
     '<div class="ann" style="margin-top:10px">' +
     '<div class="box"><span class="v tab">' + fmtInt(Q.bal_titulaire_non_actif) + '</span><span class="l">BAL dont le titulaire n’est plus actif au RPPS</span><span class="p">' + fmtPct(ratio(Q.bal_titulaire_non_actif, Q.total_bal_per)) + ' des boîtes personnelles</span></div>' +
     '<div class="box"><span class="v tab">' + fmtInt(Q.pub_titulaire_non_actif) + '</span><span class="l">adresses publiées à titulaire non actif</span><span class="p">' + fmtPct(ratio(Q.pub_titulaire_non_actif, Q.bal_publiees)) + ' des adresses publiées</span></div>' +
     '</div>' +
-    '<div class="info-line" style="margin-top:12px"><span class="ic" aria-hidden="true">i</span><span><b>Qualité de la mesure : ' + (q.mesure == null ? 'n. d.' : fmtPct(q.mesure)) + '</b> des boîtes (' + fmtInt(Q.bal_info_indisponible) + ') sont sans information de connexion exploitable.</span></div>' +
+    '<div class="info-line" style="margin-top:12px"><span class="ic" aria-hidden="true">i</span><span><b>Qualité de la mesure : ' + (q.mesure == null ? 'n. d.' : fmtPct(q.mesure)) + '</b> des boîtes (' + fmtInt(Q.bal_info_indisponible) + ') sont sans information de connexion exploitable.</span></div>' + noteObs() +
     '</section>';
 }
 
@@ -1912,7 +1926,7 @@ const CARTES = {
   evol: { label: 'Évolution du taux d’émission', div: true },
   emettrices: { label: 'Boîtes qui ont envoyé au moins un message', int: true },
   messages: { label: 'Messages émis', int: true },
-  mortes: { label: 'Part des adresses publiées sans signe de vie', per: true }
+  mortes: { label: 'Part des adresses publiées inactives', per: true }
 };
 /* Indicateur de carte par défaut : pour les BAL applicatives, peu nombreuses par département, les effectifs */
 function carteDefaut() { return state.bal === 'app' ? 'emettrices' : 'lecture'; }
@@ -1993,7 +2007,7 @@ function nationalBandHTML() {
     '<div class="grid3">' +
     '<section class="panel"><div class="panel-h"><h3>Taux d’émission et d’activité' + hq('taux') + '</h3><p class="sub">BAL personnelles, France, ' + esc(subj) + '</p></div><div id="ch-taux"></div></section>' +
     '<section class="panel"><div class="panel-h"><h3>Praticiens émetteurs' + hq('praticiens') + '</h3><p class="sub">France, praticiens dédoublonnés, ' + esc(subj) + '</p></div><div id="ch-prat"></div></section>' +
-    '<section class="panel"><div class="panel-h"><h3>Adresses publiées sans signe de vie' + hq('sans_signe') + '</h3><p class="sub">part des adresses publiées, France, <b>toutes professions</b> : indépendant des sélecteurs, la donnée n’existe pas par profession</p></div><div id="ch-mortes"></div></section>' +
+    '<section class="panel"><div class="panel-h"><h3>Adresses publiées inactives' + hq('sans_signe') + '</h3><p class="sub">part des adresses publiées, France, <b>toutes professions</b> : indépendant des sélecteurs, la donnée n’existe pas par profession</p></div><div id="ch-mortes"></div>' + noteObs() + '</section>' +
     '</div>';
 }
 function drawNationalCharts() {
@@ -2003,8 +2017,8 @@ function drawNationalCharts() {
     { label: 'Taux d’activité', color: COL[1], pts: serie('france', 'FR', fActivite(sb.prof, sb.mode)) }] });
   drawLines(document.getElementById('ch-prat'), { fmt: 'int', aria: 'Praticiens émetteurs, France, ' + bandSubject() + ', par fenêtre', series: [
     { label: 'Praticiens émetteurs', color: COL[2], pts: FINS().map(f => { const p = bandPraticiens(f); return { fin: f, v: p.em, den: p.den }; }) }] });
-  drawLines(document.getElementById('ch-mortes'), { aria: 'Part des adresses publiées sans signe de vie, France, toutes professions, par fenêtre', series: [
-    { label: 'Publiées sans signe de vie', color: COL[3], pts: serie('france', 'FR', fMortes) }] });
+  drawLines(document.getElementById('ch-mortes'), { aria: 'Part des adresses publiées inactives, France, toutes professions, par fenêtre', series: [
+    { label: 'Publiées inactives', color: COL[3], pts: serie('france', 'FR', fMortes) }] });
 }
 
 /* Courbes d'un territoire comparé à ses territoires de référence */
@@ -2095,13 +2109,13 @@ function fillTop(scope, code, deptFilter) {
   const crit = TOP.critere_usage === 'non_emission' ? 'la part de leurs BAL personnelles qui n’ont envoyé aucun message' : 'la part de leurs BAL personnelles inactives';
   el.innerHTML =
     '<h3 style="margin-top:6px">Annuaire : boîtes inactives qui reçoivent encore des messages</h3>' +
-    '<p class="small" style="margin:4px 0 8px;max-width:90ch">Ces établissements ont le plus de boîtes sans signe d’utilisation qui reçoivent pourtant des messages. Une vérification de leurs adresses publiées aurait l’effet le plus direct pour les correspondants.</p>' +
+    '<p class="small" style="margin:4px 0 8px;max-width:90ch">Ces établissements ont le plus de boîtes inactives qui reçoivent pourtant des messages. Une vérification de leurs adresses publiées aurait l’effet le plus direct pour les correspondants.</p>' +
     topTable(t.annuaire, 'annuaire') +
     '<h3 style="margin-top:20px">Usage : boîtes personnelles qui ne servent pas</h3>' +
-    '<p class="small" style="margin:4px 0 8px;max-width:90ch">Établissements d’au moins ' + TOP.seuil_bal_per + ' BAL personnelles, classés par ' + crit + '. Ces établissements ont la plus forte part de boîtes personnelles sans signe d’utilisation sur la fenêtre.</p>' +
+    '<p class="small" style="margin:4px 0 8px;max-width:90ch">Établissements d’au moins ' + TOP.seuil_bal_per + ' BAL personnelles, classés par ' + crit + '. Ces établissements ont la plus forte part de boîtes personnelles inactives sur la fenêtre.</p>' +
     topTable(t.usage, 'usage') +
     (false && t.mesure_absente && t.mesure_absente.length ? '<div class="callout"><b>Mesure non disponible</b> : ' + t.mesure_absente.map(r => '<a href="' + etabHref(r.cle) + '">' + esc(r.nom) + '</a> ' + pills(r.alertes)).join(', ') + '. Ces établissements sont exclus des classements.</div>' : '') +
-    '<p class="small muted" style="margin-top:10px">Évolution du taux d’activité des BAL personnelles depuis ' + esc(winLabel(META.fins_e2[0])) + ', en points. Les regroupements d’établissements de moins de 5 BAL personnelles n’ont pas de fiche et ne sont pas classés.</p>';
+    '<p class="small muted" style="margin-top:10px">Évolution du taux d’activité des BAL personnelles depuis ' + esc(winLabel(META.fins_e2[0])) + ', en points. Les regroupements d’établissements de moins de 5 BAL personnelles n’ont pas de fiche et ne sont pas classés.</p>' + noteObs();
 }
 
 /* Tableau complet, triable, avec recherche et export CSV */
@@ -2250,7 +2264,7 @@ function renderEtab(app, cle) {
       (e.type_id === 'EJ' ? '<div class="info-line" style="margin-top:12px"><span class="ic" aria-hidden="true">i</span><span>Cet identifiant regroupe plusieurs sites ; le détail par site n’est pas disponible dans les données.</span></div>' : '') +
       (false && e.alertes.length ? '<div class="sigs" style="margin-top:12px">' + e.alertes.map(a => '<span class="sig mesure"><span class="ic" aria-hidden="true">!</span><span><b>' + esc(ALERTE[a.code].label) + '</b> : ' + esc(alerteTexte(a)) + '</span></span>').join('') + '</div>' : '') +
       '</section>' +
-      '<section class="panel"><div class="panel-h"><h2>BAL par type</h2><p class="sub">photo de la fenêtre ' + esc(winLabel(META.fenetre_e1)) + '</p></div>' + tbl + '</section>' +
+      '<section class="panel"><div class="panel-h"><h2>BAL par type</h2><p class="sub">photo de la fenêtre ' + esc(winLabel(META.fenetre_e1)) + '</p></div>' + tbl + noteObs() + '</section>' +
       '<div class="grid2">' +
       '<section class="panel"><div class="panel-h"><h2>Taux d’activité par fenêtre</h2><p class="sub">BAL actives sur BAL au parc</p></div><div id="ch-etab"></div></section>' +
       '<section class="panel"><div class="panel-h"><h2>Entrées et sorties du parc</h2><p class="sub">BAL créées et supprimées d’une fenêtre à l’autre, tous types</p></div><div id="ch-flux"></div></section>' +
@@ -2310,10 +2324,10 @@ function deptSeriesHTML() {
 }
 function drawDeptSeries(code) {
   const qf = k => b => ({ v: b.qualite[k] });
-  drawLines(document.getElementById('ch-ann'), { fmt: 'int', aria: 'Adresses publiées, sans signe de vie et à titulaire non actif, par fenêtre', series: [
+  drawLines(document.getElementById('ch-ann'), { fmt: 'int', aria: 'Adresses publiées, publiées inactives et à titulaire non actif, par fenêtre', series: [
     { label: 'Adresses publiées', color: COL[0], pts: serie('dept', code, qf('bal_publiees')) },
-    { label: 'Publiées sans signe de vie', color: COL[1], pts: serie('dept', code, qf('pub_sans_signe_de_vie')) },
-    { label: 'Publiées sollicitées', color: COL[4], pts: serie('dept', code, qf('pub_sans_vie_sollicitees')) },
+    { label: 'Publiées inactives', color: COL[1], pts: serie('dept', code, qf('pub_sans_signe_de_vie')) },
+    { label: 'Publiées inactives qui reçoivent des messages', color: COL[4], pts: serie('dept', code, qf('pub_sans_vie_sollicitees')) },
     { label: 'BAL à titulaire non actif', color: COL[2], dash: true, pts: serie('dept', code, qf('bal_titulaire_non_actif')) },
     { label: 'Publiées à titulaire non actif', color: COL[3], dash: true, pts: serie('dept', code, qf('pub_titulaire_non_actif')) }] });
   ['PER', 'ORG'].forEach(t => {
@@ -2329,6 +2343,21 @@ function drawDeptSeries(code) {
 /* ------------------------------------------------------------------ */
 /* Méthode et limites                                                  */
 /* ------------------------------------------------------------------ */
+/* Écarts avec l'observatoire de la e-santé : descriptif, sans chiffre de l'observatoire. Effectifs lus dans T3. */
+function methodeObsHTML() {
+  const Q = blocOf('france', 'FR', META.derniere).qualite;
+  const ligne = (t, a, b) => '<tr><th scope="row">' + t + '</th><td>' + a + '</td><td>' + b + '</td></tr>';
+  return '<section class="panel" aria-labelledby="h-obs"><h2 id="h-obs">Pourquoi ces chiffres diffèrent de ceux de l’observatoire</h2><div style="display:grid;gap:12px;margin-top:10px;max-width:90ch">' +
+    '<p>Ce tableau de bord et l’observatoire de la e-santé s’appuient sur les données que les opérateurs transmettent à l’ANS, avec des règles de comptage différentes. Un écart entre les deux ne signale donc pas forcément une erreur.</p>' +
+    '<div class="tblwrap"><table class="txt"><thead><tr><td></td><th scope="col">Ce tableau de bord</th><th scope="col">Observatoire de la e-santé</th></tr></thead><tbody>' +
+    ligne('Signal pris en compte', 'Envoi d’un message ou connexion (réduit le nombre d’inactives)', 'Connexion seule') +
+    ligne('Durée', 'Fenêtre de deux mois', '60 derniers jours') +
+    ligne('Boîte créée depuis moins d’un an', 'Même règle que les autres (augmente le nombre d’inactives)', 'Comptée active') +
+    '</tbody></table></div>' +
+    '<p><b>Connexion non transmise.</b> Certains opérateurs ne transmettent pas la date de connexion. Dans ce tableau de bord, une boîte sans envoi et sans connexion connue est comptée inactive, même si elle est peut-être consultée. C’est le cas de ' + fmtInt(Q.dont_pub_sans_info_connexion) + ' des ' + fmtInt(Q.pub_sans_signe_de_vie) + ' adresses publiées inactives en ' + esc(winLabel(META.derniere)) + ' (' + fmtPct(ratio(Q.dont_pub_sans_info_connexion, Q.pub_sans_signe_de_vie), 0) + ').</p>' +
+    '<p><b>Périmètre.</b> La part d’adresses publiées inactives porte sur les seules boîtes personnelles visibles dans l’annuaire. Elle ne se compare pas à une part calculée sur l’ensemble des boîtes.</p>' +
+    '</div></section>';
+}
 function renderMethode(app) {
   crumb('<a href="#/">France</a> › Méthode et limites');
   const defs = META.definitions || {};
@@ -2337,6 +2366,7 @@ function renderMethode(app) {
   app.innerHTML = '<div class="stack">' +
     '<section class="panel"><p class="eyebrow">Méthode</p><h1>Méthode et limites</h1><p class="lede" style="margin-top:8px">Données de l’Agence du numérique en santé (BICOEUR), livraison du ' + esc(new Date(META.date_livraison).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) + ', fenêtres de ' + esc(winLabel(META.premiere)) + ' à ' + esc(winLabel(META.derniere)) + '. Traitement DGRINES.</p></section>' +
     '<section class="panel"><h2>Définitions</h2><dl style="margin-top:10px">' + Object.keys(defs).map(k => '<dt style="font-weight:600;margin-top:8px">' + esc(k) + '</dt><dd style="margin:2px 0 0;max-width:90ch">' + esc(defs[k]) + '</dd>').join('') + '</dl></section>' +
+    methodeObsHTML() +
     '<section class="panel"><h2>Qualité de la mesure</h2><div style="display:grid;gap:8px;margin-top:10px;max-width:90ch">' + (META.regles_qualite || []).map(t => '<p>' + esc(t) + '</p>').join('') + '</div>' +
     '<h3 style="margin-top:16px">Ruptures de remontée détectées (' + ruptures.length + ')</h3><div class="tblwrap scroll-y"><table><thead><tr><th>Opérateur</th><th>Mois</th><th>Émetteurs</th><th>Médiane mensuelle</th><th>Poids dans le parc</th><th>Fenêtres touchées</th><th>Annotée</th></tr></thead><tbody>' +
     ruptures.map(r => '<tr><td>' + esc(r.nom) + '</td><td class="num">' + esc(r.libelle_mois) + '</td><td class="num">' + fmtInt(r.emetteurs) + '</td><td class="num">' + fmtInt(Math.round(r.mediane)) + '</td><td class="num">' + fmtPct(r.poids_parc, 2) + '</td><td class="num">' + r.fenetres.map(winLabel).join(', ') + '</td><td class="num">' + (r.annotee ? 'oui' : 'non') + '</td></tr>').join('') +
