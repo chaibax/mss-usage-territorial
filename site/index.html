@@ -604,7 +604,9 @@ function go(route) { location.hash = hrefFor(route); }
 /* ------------------------------------------------------------------ */
 /* Chargement                                                          */
 /* ------------------------------------------------------------------ */
-const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' : ' + r.status); return r.json(); });
+/* no-cache : le navigateur garde les fichiers mais demande au serveur s'ils ont changé (réponse 304, quelques octets).
+   Sans cela, il peut servir après une mise à jour des données de l'ancienne version à la nouvelle page. */
+const getJSON = u => fetch(u, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(u + ' : ' + r.status); return r.json(); });
 Promise.all([
   getJSON('data/meta.json'), getJSON('data/france.json'), getJSON('data/regions.json'),
   getJSON('data/departements.json'), getJSON('data/top10.json'), getJSON('departements.geojson')
