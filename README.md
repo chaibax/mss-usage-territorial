@@ -13,6 +13,10 @@ janvier 2026 (paramètre `f=2026M08` dans l'adresse, défaut : dernière fenêtr
 de santé** du couloir Hôpital. Routes supplémentaires : `#/etab/<cle_structure>` (fiche établissement) et `#/methode`
 (méthode et limites). Sur l'accueil, `k=` choisit l'indicateur de la carte (`emission`, `activite`, `evol`, `mortes`).
 
+L'accueil a deux vues : par professionnel (défaut) et par établissement de santé (`#/?vue=etablissements`, avec `f=` et
+`type=`). `sec=etablissements` ouvre une fiche région ou département sur la section « Établissements à cibler en
+priorité » ; `#/methode?sec=observatoire` ouvre la section sur les écarts avec l'observatoire de la e-santé.
+
 ## Contenu du dépôt
 
 | Fichier | Rôle |
@@ -20,10 +24,11 @@ de santé** du couloir Hôpital. Routes supplémentaires : `#/etab/<cle_structur
 | `site/index.html` | Page unique, CSS et JavaScript inclus. Ne calcule que des taux à partir des effectifs des JSON. |
 | `site/data/*.json` | Données produites par `scripts/build_data.py` (seule source de vérité). |
 | `site/data/etablissements/<REGION>.json` | Détail par établissement, chargé à la demande (fiches région, département, établissement). |
+| `site/data/etablissements/index.json` | Index léger de la recherche nationale : `cle_structure` → nom, département, FINESS, type (EG ou EJ), région. |
 | `site/departements.geojson` | Contours des départements (métropole et cinq DROM). |
 | `scripts/build_data.py` | Lit les CSV d'une livraison, contrôle, agrège et écrit les JSON. |
-| `scripts/test_acceptance.py` | Contrôles d'acceptation de la livraison n°4 (brief § 5), vérifiés sur les JSON. |
-| `config.json` | Paramètres : seuil et critère du top 10 « usage », règles de qualité de la mesure, source, date de livraison. |
+| `scripts/test_acceptance.py` | Contrôles d'acceptation (livraison n°4 et brief du 22/12/2026), vérifiés sur les JSON. |
+| `config.json` | Paramètres : seuil et critère du top 10 « usage », seuil de la phrase de lecture des établissements (`seuil_inactives_phrase_lecture`), règles de qualité de la mesure, source, date de livraison. |
 
 D3 7.9.0 est chargé depuis cdnjs en version épinglée. Aucun stockage navigateur.
 
@@ -43,7 +48,7 @@ D3 7.9.0 est chargé depuis cdnjs en version épinglée. Aucun stockage navigate
    Le script s'arrête (code de sortie non nul) si un fichier obligatoire manque ou si un contrôle de cohérence échoue :
    totaux de BAL personnelles identiques entre T1, T1N, T1I, T3, T4, Q3, Q4 et le contrôle 0.7 pour chaque fenêtre,
    total des BAL et BAL actives conformes au contrôle 0.7, E1 = T4 couloir Hôpital, E3 = inactives E1 au point zéro.
-4. Pour la livraison n°4 seulement : `python3 scripts/test_acceptance.py site/data` (28 contrôles d’acceptation, dont messages par type de BAL, BAL inactives qui reçoivent, Q1 mensuel).
+4. Pour la livraison n°4 seulement : `python3 scripts/test_acceptance.py site/data` (41 contrôles d’acceptation, dont vue établissement, messages par type de BAL, BAL inactives qui reçoivent, Q1 mensuel).
 
 Les nouvelles fenêtres (2026M11, 2026M12…) et les lignes E3 postérieures au point zéro sont prises en compte sans
 modifier le site : la dernière fenêtre, le point zéro et la fenêtre de E1 sont lus dans `meta.json`.
@@ -61,6 +66,8 @@ Le `netlify.toml` publie le dossier `site/`. L'option `--no-build` reste nécess
 
 ## Repères d'interface
 
+- Une adresse est dite « inactive » (ni envoi ni connexion connue sur la fenêtre). Les colonnes et clés de données gardent leur nom d'origine (`pub_sans_signe_de_vie`…). La note sur l'observatoire est écrite une seule fois, dans la constante `NOTE_OBS` de `site/index.html`.
+- Vue par établissement : taux, parc et courbes viennent de T4 (couloir Hôpital, toutes les fenêtres) ; le nombre d'établissements, la recherche et la phrase de lecture viennent de E1 (dernière fenêtre, `meta.etablissements`). Les clés `REGROUPE-<dept>` comptent dans les boîtes, pas dans les établissements. Pas de classement national des établissements.
 - Filtre « Boîtes » : personnelles (par défaut), organisationnelles, applicatives ; conservé dans l'adresse (`?type=ORG`, `?type=APP`). Hors BAL personnelles, la lecture se fait à la boîte (T4) ; les blocs propres aux praticiens (profession, mode, couverture, annuaire T3) sont masqués, les sélecteurs profession et mode grisés. Pour les applicatives, la carte montre par défaut le nombre de BAL qui envoient.
 - Accueil : « Boîtes inactives qui reçoivent encore des messages » (T4 tous types, T3) et « D'où viennent les messages » (messages émis par type de BAL, par fenêtre). Page Méthode : volume mensuel national de messages émis (Q1).
 

@@ -319,6 +319,11 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
 .band4{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:860px){.band4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:420px){.band4{grid-template-columns:minmax(0,1fr)}}
+.band5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1000px){.band5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:420px){.band5{grid-template-columns:minmax(0,1fr)}}
+.lecture{margin-top:14px;font-size:1.05rem;font-weight:500;max-width:80ch}
+.perimetre{margin-top:12px;font-size:.9rem;color:var(--ink-2);max-width:100ch}
 .band4 .b{border:1px solid var(--hair);border-radius:8px;padding:10px 12px;display:grid;gap:2px}
 .band4 .b .v{font-size:1.5rem;font-weight:600;line-height:1.15}
 .band4 .b .l{font-size:.85rem;color:var(--ink-2)}
@@ -334,6 +339,21 @@ footer.mentions{max-width:1180px;margin:0 auto;padding:14px 16px 28px;color:var(
 th button.sort{all:unset;cursor:pointer;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit}
 th button.sort:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 th[aria-sort="ascending"] button.sort::after{content:" ▲"} th[aria-sort="descending"] button.sort::after{content:" ▼"}
+.ctrl-note{font-size:.75rem;color:var(--ink-2);max-width:210px;line-height:1.3}
+.ctrl-note[hidden]{display:none}
+.entrees{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
+.entrees a{display:block;border:1px solid var(--hair-2);padding:12px 14px;text-decoration:none;color:var(--ink);background:var(--surface);font-weight:600}
+.entrees a[aria-current]{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent);color:var(--accent-ink)}
+.entrees .e-d{display:block;font-weight:400;font-size:.85rem;color:var(--ink-2);margin-top:2px}
+@media (max-width:480px){.entrees .e-d{display:none}}
+.combo{position:relative;max-width:640px;margin-top:10px}
+.combo input{width:100%;font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--hair-2);padding:9px 12px}
+.combo ul{position:absolute;z-index:15;left:0;right:0;top:100%;margin:0;padding:0;list-style:none;background:var(--surface);border:1px solid var(--hair-2);max-height:360px;overflow:auto;box-shadow:0 8px 24px -8px rgba(0,0,0,.3)}
+.combo ul[hidden]{display:none}
+.combo li{padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--hair);line-height:1.35}
+.combo li .sub{display:block;font-size:.82rem;color:var(--ink-2)}
+.combo li[aria-selected="true"],.combo li:hover{background:var(--accent-soft)}
+.combo-n{font-size:.82rem;color:var(--ink-2);margin-top:6px;min-height:1.3em}
 .note-obs{margin-top:10px;font-size:.85rem;color:var(--ink-2);max-width:90ch}
 .searchrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
 .searchrow input,.searchrow select{font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--hair-2);border-radius:6px;padding:6px 9px;min-width:220px}
@@ -386,7 +406,8 @@ table.txt th,table.txt td{text-align:left;white-space:normal;text-transform:none
         <select id="sel-fin"></select>
       </label>
       <div class="ctrl"><label class="lab" for="sel-lecture">Lecture <button type="button" class="help" id="btn-help" aria-haspopup="dialog" title="Ce qu’est un couloir" aria-label="Aide : ce qu’est un couloir">?</button></label>
-        <select id="sel-lecture"></select>
+        <select id="sel-lecture" aria-describedby="note-lecture"></select>
+        <span class="ctrl-note" id="note-lecture" hidden>Disponible dans la vue par professionnel</span>
       </div>
       <label class="ctrl" for="sel-bal"><span class="lab">Boîtes<button type="button" class="hq" data-h="bal" aria-label="Aide" aria-expanded="false">?</button></span>
         <select id="sel-bal" title="Personnelles : rattachées à un professionnel. Organisationnelles : boîtes de service, sans titulaire. Applicatives : boîtes utilisées par un logiciel.">
@@ -394,9 +415,10 @@ table.txt th,table.txt td{text-align:left;white-space:normal;text-transform:none
         </select>
       </label>
       <label class="ctrl" for="sel-mode" id="ctrl-mode"><span class="lab">Mode d’exercice<button type="button" class="hq" data-h="mode" aria-label="Aide" aria-expanded="false">?</button></span>
-        <select id="sel-mode"><option value="tous">Tous</option><option value="liberal">Libéraux</option><option value="salarie">Salariés</option></select>
+        <select id="sel-mode" aria-describedby="note-mode"><option value="tous">Tous</option><option value="liberal">Libéraux</option><option value="salarie">Salariés</option></select>
+        <span class="ctrl-note" id="note-mode" hidden>Disponible dans la vue par professionnel</span>
       </label>
-      <label class="ctrl" for="sel-signal"><span class="lab">Activité<button type="button" class="hq" data-h="signal" aria-label="Aide" aria-expanded="false">?</button></span>
+      <label class="ctrl" for="sel-signal" id="ctrl-signal"><span class="lab">Activité<button type="button" class="hq" data-h="signal" aria-label="Aide" aria-expanded="false">?</button></span>
         <select id="sel-signal" title="Émetteurs : a envoyé au moins un message sur la fenêtre. Connexion : a envoyé ou s’est connecté depuis le début de la fenêtre.">
           <option value="emission">Émetteurs</option><option value="connexion">Émission ou connexion</option>
         </select>
@@ -478,7 +500,7 @@ const ratio = (a, b) => (b > 0 ? a / b : null);
 /* État                                                                */
 /* ------------------------------------------------------------------ */
 const PROF_DEFAUT = 'Toutes professions';
-const state = { prof: PROF_DEFAUT, mode: 'tous', metric: 'penetration', signal: 'emission', couloir: 'tous', bal: 'per', maille: 'dept', fin: null, carte: 'lecture', route: { kind: 'home' } };
+const state = { prof: PROF_DEFAUT, mode: 'tous', metric: 'penetration', signal: 'emission', couloir: 'tous', bal: 'per', maille: 'dept', fin: null, carte: 'lecture', vue: 'pro', route: { kind: 'home' } };
 const COULOIR_ALL = { key: '_all', label: '', match: () => true };
 const COULOIR_BY_KEY = k => (k === '_all' ? COULOIR_ALL : COULOIR_GROUPES.find(g => g.key === k));
 /* Type de BAL : personnelles (par défaut), organisationnelles, applicatives. Hors BAL personnelles,
@@ -696,12 +718,13 @@ function parseHash() {
   state.carte = CARTES[q.get('k')] ? q.get('k') : carteDefaut();
   if (CARTES[state.carte].per && state.bal !== 'per') state.carte = carteDefaut();
   const parts = path.split('/').filter(Boolean);
+  state.vue = !parts.length && q.get('vue') === 'etablissements' ? 'etab' : 'pro';
   const sec = SECTIONS[q.get('sec')] ? q.get('sec') : null;   /* section de la page à atteindre */
   if (parts[0] === 'dept' && parts[1] && byCode.has(parts[1])) return { kind: 'dept', code: parts[1], sec };
   if (parts[0] === 'region' && parts[1] && DATA.regions[parts[1]]) return { kind: 'region', code: parts[1], sec };
   if (parts[0] === 'etab' && parts[1]) return { kind: 'etab', code: decodeURIComponent(parts[1]) };
   if (parts[0] === 'methode') return { kind: 'methode', sec };
-  return { kind: 'home' };
+  return { kind: 'home', vue: state.vue };
 }
 /* Sections atteignables par l'adresse (?sec=) : identifiant du titre visé */
 const SECTIONS = { observatoire: 'h-obs', etablissements: 'h-top' };
@@ -721,6 +744,7 @@ function hrefFor(route) {
   if (state.couloir !== 'tous') q.set('c', state.couloir);
   if (state.maille !== 'dept') q.set('g', state.maille);
   if (state.bal !== 'per') q.set('type', selT());
+  if (route.kind === 'home' && route.vue === 'etab') q.set('vue', 'etablissements');
   if (route.sec) q.set('sec', route.sec);
   const s = q.toString();
   return p + (s ? '?' + s : '');
@@ -827,7 +851,7 @@ function initControls() {
   bf.addEventListener('click', () => { const o = !fb.classList.contains('open'); fb.classList.toggle('open', o); bf.setAttribute('aria-expanded', String(o)); });
 }
 function syncControls() {
-  const cl = boxReading();
+  const cl = boxReading(), etab = state.vue === 'etab';
   document.getElementById('sel-fin').value = state.fin;
   /* Profession et mode : propres aux BAL personnelles, grisés (jamais masqués) pour les autres types */
   const perOnlyCtl = state.bal !== 'per';
@@ -839,11 +863,16 @@ function syncControls() {
   /* Les sélecteurs sans effet sur la lecture en cours sont masqués : mode en lecture à la boîte,
      indicateur en lecture à la boîte ou avec le signal connexion (connu à la boîte seulement) */
   document.getElementById('sel-mode').value = state.mode;
-  document.getElementById('ctrl-mode').hidden = cl;
+  document.getElementById('ctrl-mode').hidden = cl && !etab;
   document.getElementById('sel-bal').value = state.bal;
   document.getElementById('sel-signal').value = state.signal;
   document.getElementById('sel-metric').value = state.metric;
-  document.getElementById('ctrl-metric').hidden = cl || state.signal === 'connexion';
+  document.getElementById('ctrl-metric').hidden = etab || cl || state.signal === 'connexion';
+  /* Vue par établissement : profession et mode grisés, signal et indicateur sans objet (les deux taux sont affichés) */
+  document.getElementById('ctrl-signal').hidden = etab;
+  document.getElementById('sel-lecture').disabled = etab;
+  document.getElementById('sel-mode').disabled = etab;
+  document.querySelectorAll('.ctrl-note').forEach(n => { n.hidden = !etab; });
   const bf = document.getElementById('btn-filtres');
   bf.innerHTML = '<span aria-hidden="true">☰</span> Filtres <span class="muted sum">· ' + esc(winLabel()) + ' · ' + esc(TYPE_LAB[selT()]) + '</span>';
 }
@@ -918,6 +947,7 @@ function render() {
   else if (state.route.kind === 'region') renderRegion(app, state.route.code);
   else if (state.route.kind === 'etab') renderEtab(app, state.route.code);
   else if (state.route.kind === 'methode') renderMethode(app);
+  else if (state.vue === 'etab') renderHomeEtab(app);
   else renderHome(app);
   renderMentions();
   const cible = state.route.sec && document.getElementById(SECTIONS[state.route.sec]);
@@ -974,7 +1004,134 @@ function navHTML() {
     }).join('') + '</div></section>';
 }
 
-/* ---------- Accueil ---------- */
+/* ---------- Accueil : titre et choix de la vue ---------- */
+function entreesHTML(titre, perimetre) {
+  const e = state.vue === 'etab';
+  const lien = (vue, on, t, d) => '<a href="' + hrefFor({ kind: 'home', vue }) + '"' + (on ? ' aria-current="page"' : '') + '><span class="e-t">' + t + '</span><span class="e-d">' + d + '</span></a>';
+  return '<section class="tete"><h1>' + titre + '</h1>' +
+    '<nav class="entrees" aria-label="Choix de la vue">' +
+    lien('pro', !e, 'Par professionnel', 'médecins, infirmiers, pharmaciens… par profession et par territoire') +
+    lien('etab', e, 'Par établissement de santé', 'hôpitaux et cliniques : recherche, régions, départements') +
+    '</nav>' + (perimetre ? '<p class="perimetre">' + perimetre + '</p>' : '') + '</section>';
+}
+
+/* ---------- Recherche d'un établissement (index léger, chargé à la première frappe ou au focus) ---------- */
+const sansAccent = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let ETAB_LISTE = null;
+function loadEtabListe() {
+  if (!ETAB_LISTE) ETAB_LISTE = loadEtabIndex().then(idx => Object.keys(idx).map(cle => {
+    const [nom, dept, finess, type, region] = idx[cle];
+    return { cle, nom, dept, finess, type_id: type, region, n: ' ' + sansAccent(nom), f: (finess || '').toLowerCase() };
+  }));
+  return ETAB_LISTE;
+}
+/* Tous les mots saisis doivent figurer dans le nom ; ou la saisie est le début d'un numéro FINESS. */
+function chercherEtab(liste, saisie) {
+  const q = sansAccent(saisie); if (q.length < 2) return [];
+  const mots = q.split(' '), num = q.replace(/ /g, '');
+  const rang = e => (e.f && e.f.indexOf(num) === 0 ? 0 : e.n.indexOf(' ' + q) === 0 ? 1 : mots.every(m => e.n.indexOf(' ' + m) >= 0) ? 2 : 3);
+  return liste.filter(e => (e.f && e.f.indexOf(num) === 0) || mots.every(m => e.n.indexOf(m) >= 0))
+    .map(e => [rang(e), e]).sort((a, b) => a[0] - b[0] || a[1].nom.localeCompare(b[1].nom, 'fr') || a[1].dept.localeCompare(b[1].dept)).map(x => x[1]);
+}
+const MAX_RESULTATS = 30;
+function mountComboEtab(racine) {
+  const inp = racine.querySelector('input'), ul = racine.querySelector('ul'), etat = racine.parentNode.querySelector('.combo-n');
+  let res = [], cur = -1, tour = 0;
+  const fermer = () => { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); cur = -1; };
+  const viser = k => {
+    cur = k; Array.from(ul.children).forEach((li, n) => li.setAttribute('aria-selected', String(n === k)));
+    if (k >= 0) { inp.setAttribute('aria-activedescendant', ul.children[k].id); ul.children[k].scrollIntoView({ block: 'nearest' }); } else inp.removeAttribute('aria-activedescendant');
+  };
+  const maj = () => {
+    const t = ++tour, v = inp.value;
+    if (sansAccent(v).length < 2) { etat.textContent = ''; ul.innerHTML = ''; fermer(); return; }
+    loadEtabListe().then(liste => {
+      if (t !== tour) return;
+      const tout = chercherEtab(liste, v); res = tout.slice(0, MAX_RESULTATS);
+      ul.innerHTML = res.map((e, k) => '<li role="option" id="' + ul.id + '-' + k + '" aria-selected="false" data-k="' + k + '"><b>' + esc(e.nom) + '</b><span class="sub">' + finessLabel(e) + ', ' + esc((META.departements[e.dept] || { nom: 'département' }).nom) + ' (' + esc(e.dept) + ')</span></li>').join('');
+      ul.hidden = !res.length; inp.setAttribute('aria-expanded', String(!!res.length)); cur = -1; inp.removeAttribute('aria-activedescendant');
+      etat.textContent = !tout.length ? 'Aucun établissement trouvé. Essayez un mot du nom, la ville ou le début du numéro FINESS.'
+        : tout.length > MAX_RESULTATS ? fmtInt(tout.length) + ' résultats, les ' + MAX_RESULTATS + ' premiers sont affichés : précisez la recherche.'
+        : tout.length + ' résultat' + (tout.length > 1 ? 's' : '');
+    }).catch(() => { etat.textContent = 'La liste des établissements n’a pas pu être chargée. Rechargez la page pour réessayer.'; });
+  };
+  const ouvrir = k => { if (res[k]) location.hash = etabHref(res[k].cle); };
+  inp.addEventListener('focus', () => { loadEtabListe().catch(() => {}); if (ul.children.length) { ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); } });
+  inp.addEventListener('input', maj);
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowDown' && res.length) { ev.preventDefault(); ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); viser((cur + 1) % res.length); }
+    else if (ev.key === 'ArrowUp' && res.length) { ev.preventDefault(); viser((cur - 1 + res.length) % res.length); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); if (cur >= 0) ouvrir(cur); else if (res.length === 1) ouvrir(0); }
+    else if (ev.key === 'Escape') fermer();
+  });
+  ul.addEventListener('mousedown', ev => ev.preventDefault());
+  ul.addEventListener('click', ev => { const li = ev.target.closest('li'); if (li) ouvrir(+li.dataset.k); });
+  inp.addEventListener('blur', fermer);
+}
+
+/* ---------- Accueil, vue par établissement ---------- */
+/* Taux, parc et courbes : T4, couloir Hôpital. Dénombrements et phrase de lecture : E1, dernière fenêtre (meta.etablissements). */
+const hop = bloc => cind(bloc, 'hopital');
+const recTous = c => (TYPES.some(t => c[t].dn) ? TYPES.reduce((s, t) => s + c[t].d, 0) : null);
+let TRI_REG = { k: 'nom', dir: 1 };
+function renderHomeEtab(app) {
+  crumb('France, établissements de santé');
+  const F = f => hop(blocOf('france', 'FR', f)), c = F(state.fin), c0 = F(META.premiere);
+  const E = META.etablissements, L = E.lecture, lt = balLabel(), since = 'depuis ' + esc(winLabel(META.premiere));
+  const rec = recTous(c), wl = esc(winLabel()), we = esc(winLabel(META.fenetre_e1));
+  const box = (v, l, d) => '<div class="b"><span class="v tab">' + v + '</span><span class="l">' + l + '</span><span class="d">' + d + '</span></div>';
+  const evol = k => (state.fin === META.premiere ? 'première fenêtre disponible' : c[k] == null || c0[k] == null ? 'n. d.' : fmtPts(c[k] - c0[k]) + ' ' + since);
+  const taux = v => (v == null ? '< ' + SEUIL : fmtPct(v));
+  app.innerHTML = '<div class="stack">' +
+    entreesHTML('Usage réel de la messagerie sécurisée de santé', 'Établissements du couloir Hôpital seulement : les EHPAD et autres structures médico-sociales, les cabinets, les pharmacies et les laboratoires ne sont pas détaillés un par un. Un établissement correspond selon les cas à un site (FINESS géographique, EG) ou à une entité juridique (EJ) qui peut regrouper plusieurs sites.') +
+    '<section class="panel" aria-labelledby="h-rech"><h2 id="h-rech"><label for="q-etab">Rechercher un établissement</label></h2>' +
+    '<div class="combo"><input type="search" id="q-etab" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="q-etab-l" autocomplete="off" spellcheck="false" placeholder="Nom ou numéro FINESS"><ul id="q-etab-l" role="listbox" aria-label="Établissements trouvés" hidden></ul></div><p class="combo-n" role="status"></p></section>' +
+    '<section class="panel" aria-labelledby="h-ecles"><div class="panel-h"><h2 id="h-ecles">Les boîtes ' + lt + ' de l’hôpital en ' + wl + hq('taux') + '</h2><p class="sub">France, couloir Hôpital</p></div><div class="band4 band5">' +
+    box(fmtInt(E.nb), 'établissements suivis', fmtInt(E.nb_par_type.EG) + ' sites (EG), ' + fmtInt(E.nb_par_type.EJ) + ' entités juridiques (EJ), en ' + we) +
+    box(fmtInt(c.sel.t), 'boîtes ' + lt + ' au parc', state.fin === META.premiere ? 'première fenêtre disponible' : deltaInt(c.sel.t, c0.sel.t) + deltaPct(c.sel.t, c0.sel.t) + ' ' + since) +
+    box(taux(c.pl), 'taux d’émission (' + fmtInt(c.sel.p) + ' sur ' + fmtInt(c.sel.t) + ')', evol('pl')) +
+    box(taux(c.pf), 'taux d’activité (' + fmtInt(c.sel.f) + ' sur ' + fmtInt(c.sel.t) + ')', evol('pf')) +
+    box(rec == null ? 'n. d.' : fmtInt(rec), 'boîtes inactives qui reçoivent encore des messages, tous types' + hq('inact_rec'), rec == null ? 'mesure disponible à partir de ' + we : TYPES.map(t => fmtInt(c[t].d) + ' ' + TYPE_LAB[t]).join(', ')) +
+    '</div><p class="lecture">' + fmtInt(L.nb) + ' établissements d’au moins ' + fmtInt(L.seuil) + ' boîtes personnelles inactives regroupent ' + fmtPct(ratio(L.inactives, L.total_inactives), 0) + ' des boîtes personnelles inactives de l’hôpital.' + (state.fin !== META.fenetre_e1 || state.bal !== 'per' ? ' <span class="muted">(' + we + ')</span>' : '') + '</p>' + noteObs() + '</section>' +
+    '<div class="grid2">' +
+    '<section class="panel"><div class="panel-h"><h2>Taux d’émission' + hq('taux') + '</h2><p class="sub">boîtes ' + lt + ', couloir Hôpital, France</p></div><div id="ch-he"></div></section>' +
+    '<section class="panel"><div class="panel-h"><h2>Taux d’activité' + hq('taux') + '</h2><p class="sub">boîtes ' + lt + ', couloir Hôpital, France</p></div><div id="ch-ha"></div></section></div>' +
+    '<section class="panel" aria-labelledby="h-treg"><div class="panel-h"><h2 id="h-treg">Établissements par région</h2><p class="sub">boîtes ' + lt + ' du couloir Hôpital, ' + wl + '</p></div><p class="small" style="margin-bottom:8px">Le nom de la région ouvre la liste de ses établissements à cibler en priorité.</p><div id="tbl-reg"></div></section>' +
+    '<section class="panel" aria-labelledby="h-hmap"><div class="panel-h"><h2 id="h-hmap">Taux d’activité des boîtes ' + lt + ' de l’hôpital par département</h2><p class="sub">' + wl + '</p></div>' +
+    '<p class="maphint">Choisissez un département pour ouvrir la liste de ses établissements.</p><div class="map-wrap" id="hmap"></div><div class="legend" id="hmap-legend"></div></section>' +
+    limitsHTML(false) + '</div>';
+  mountComboEtab(app.querySelector('.combo'));
+  const fs = k => b => { const x = hop(b).sel; return rateObj(x[k], x.t); };
+  drawLines(document.getElementById('ch-he'), { aria: 'Taux d’émission des boîtes ' + lt + ' du couloir Hôpital, France, par fenêtre', series: [{ label: 'Taux d’émission', color: COL[0], pts: serie('france', 'FR', fs('p')) }] });
+  drawLines(document.getElementById('ch-ha'), { aria: 'Taux d’activité des boîtes ' + lt + ' du couloir Hôpital, France, par fenêtre', series: [{ label: 'Taux d’activité', color: COL[1], pts: serie('france', 'FR', fs('f')) }] });
+  drawRegTable(document.getElementById('tbl-reg'));
+  drawMap(document.getElementById('hmap'), document.getElementById('hmap-legend'), { maille: 'dept', sec: 'etablissements', def: {
+    label: 'Taux d’activité des boîtes ' + lt + ' de l’hôpital', value: b => hop(b).pf,
+    tip: b => { const x = hop(b), r = recTous(x); return row('Taux d’activité', x.pf == null ? '< ' + SEUIL + ' boîtes' : fmtPct(x.pf) + ' (' + fmtInt(x.sel.f) + ' sur ' + fmtInt(x.sel.t) + ')') + row('Taux d’émission', x.pl == null ? '< ' + SEUIL + ' boîtes' : fmtPct(x.pl) + ' (' + fmtInt(x.sel.p) + ')') + (r == null ? '' : row('Inactives qui reçoivent, tous types', fmtInt(r))); }
+  } });
+}
+/* Tableau par région, triable */
+function drawRegTable(el) {
+  const cols = [['nom', 'Région'], ['nb', 'Établissements suivis'], ['t', 'Boîtes au parc'], ['pl', 'Taux d’émission'], ['pf', 'Taux d’activité'], ['ev', 'Taux d’activité, évolution'], ['rec', 'Boîtes inactives qui reçoivent, tous types']];
+  const rows = Array.from(regionAgg.values()).map(r => {
+    const c = hop(r), c0 = hop(blocOf('region', r.code, META.premiere));
+    return { code: r.code, nom: r.nom, nb: META.etablissements.nb_par_region[r.code], t: c.sel.t, p: c.sel.p, f: c.sel.f, pl: c.pl, pf: c.pf, ev: c.pf == null || c0.pf == null || state.fin === META.premiere ? null : c.pf - c0.pf, rec: recTous(c) };
+  }).filter(r => r.nb || r.t);
+  const tx = (v, n, t) => (v == null ? (t ? '< ' + SEUIL : '–') : fmtPct(v) + '<span class="sub">' + fmtInt(n) + ' sur ' + fmtInt(t) + '</span>');
+  const draw = () => {
+    const { k, dir } = TRI_REG;
+    rows.sort((a, b) => (a[k] == null ? 1 : b[k] == null ? -1 : (k === 'nom' ? a.nom.localeCompare(b.nom, 'fr') : a[k] - b[k]) * dir));
+    el.innerHTML = '<div class="tblwrap"><table class="regtbl"><thead><tr>' + cols.map(([id, l]) => '<th scope="col" aria-sort="' + (id === k ? (dir > 0 ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="sort" data-k="' + id + '">' + l + '</button></th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr><td><a href="' + hrefFor({ kind: 'region', code: r.code, sec: 'etablissements' }) + '">' + esc(r.nom) + '</a></td><td class="num">' + fmtInt(r.nb) + '</td><td class="num">' + fmtInt(r.t) + '</td><td class="num">' + tx(r.pl, r.p, r.t) + '</td><td class="num">' + tx(r.pf, r.f, r.t) + '</td><td class="num">' + (r.ev == null ? 'n. d.' : fmtPts(r.ev)) + '</td><td class="num">' + fmtInt(r.rec) + '</td></tr>').join('') +
+      '</tbody></table></div><p class="small muted" style="margin-top:8px">Établissements suivis : ' + esc(winLabel(META.fenetre_e1)) + '. Évolution en points depuis ' + esc(winLabel(META.premiere)) + '.' + (rows.some(r => r.rec != null) ? '' : ' Les boîtes inactives qui reçoivent sont connues à partir de ' + esc(winLabel(META.fenetre_e1)) + '.') + '</p>';
+    el.querySelectorAll('button.sort').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.k; TRI_REG = { k: id, dir: TRI_REG.k === id ? -TRI_REG.dir : id === 'nom' ? 1 : -1 }; draw(); el.querySelector('button[data-k="' + id + '"]').focus();
+    }));
+  };
+  draw();
+}
+
+/* ---------- Accueil, vue par professionnel ---------- */
 function renderHome(app) {
   crumb('France');
   const nat = DATA.national_complet;
@@ -1011,10 +1168,11 @@ function renderHome(app) {
     : (state.mode === 'tous' && i.penetration != null ? kpi(fmtPct(i.penetration), 'couverture en émetteurs (' + fmtInt(i.ins) + ' praticiens du territoire)') : kpi(fmtInt(i.n.praticiens_detenteurs), 'praticiens détenteurs d’une boîte'));
   app.innerHTML =
     '<div class="stack">' +
+    entreesHTML('Usage réel de la messagerie sécurisée de santé') +
     defsHTML() +
     perOnly(nationalBandHTML()) +
     nonTerrHTML() +
-    '<section class="panel" aria-labelledby="h-nat"><div class="panel-h"><div><p class="eyebrow">France entière, parc complet</p><h1 id="h-nat">Usage réel de la messagerie sécurisée de santé, ' + esc(subjectLabel()) + '</h1></div><p class="sub">Fenêtre ' + esc(winLabel()) + '</p></div>' +
+    '<section class="panel" aria-labelledby="h-nat"><div class="panel-h"><div><p class="eyebrow">France entière, parc complet</p><h2 id="h-nat">' + esc(subjectLabel().charAt(0).toUpperCase() + subjectLabel().slice(1)) + '</h2></div><p class="sub">Fenêtre ' + esc(winLabel()) + '</p></div>' +
     '<div class="hero">' + hero +
     '<div class="kpis">' +
     (sigCl ? kpisCouloir() : sigCx ? kpisConnexion() :
@@ -1248,15 +1406,18 @@ function mapUnits(maille) {
 /* Carte choroplèthe. opts : maille ('dept' ou 'region'), only (codes de départements à afficher),
    insets (encarts outre-mer), size. L'échelle de couleurs est toujours calculée sur la France entière,
    pour que les couleurs d'une carte régionale soient comparables à celles de la carte nationale. */
+const blocU = u => (u.maille === 'region' ? regionAgg.get(u.code) : byCode.get(u.code));
 function drawMap(container, legendEl, opts) {
   opts = opts || {};
   const maille = opts.maille || 'dept';
   const carte = opts.carte || 'lecture';
+  const C = opts.def || CARTES[carte];
+  const titre = opts.def ? opts.def.label : carteLabel(carte);
   const units = mapUnits(maille);
-  const val = u => carteValue(carte, u);
+  const val = u => (opts.def ? opts.def.value(blocU(u)) : carteValue(carte, u));
   const vals = [];
   units.forEach(u => { const v = val(u); if (v != null) vals.push(v); });
-  const div = !!CARTES[carte].div, isInt = !!CARTES[carte].int;
+  const div = !!C.div, isInt = !!C.int;
   const fmtV = v => (v == null ? 'n. d.' : div ? fmtPts(v) : isInt ? fmtInt(v) : fmtPct(v));
   let colors = ['var(--seq-1)', 'var(--seq-2)', 'var(--seq-3)', 'var(--seq-4)', 'var(--seq-5)'];
   let scale, qs;
@@ -1274,7 +1435,7 @@ function drawMap(container, legendEl, opts) {
   const W = opts.size ? opts.size[0] : 760, H = opts.size ? opts.size[1] : 640;
   const insets = opts.insets !== false;
   const svg = d3.select(container).html('').append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('class', 'map' + (maille === 'region' && !opts.only ? ' maille-region' : '')).attr('role', 'img')
-    .attr('aria-label', 'Carte ' + (maille === 'region' ? 'des régions' : 'des départements') + ' colorée par ' + carteLabel(carte).toLowerCase() + ', ' + subjectLabel() + ', ' + winLabel());
+    .attr('aria-label', 'Carte ' + (maille === 'region' ? 'des régions' : 'des départements') + ' colorée par ' + titre.toLowerCase() + ', ' + (opts.def ? '' : subjectLabel() + ', ') + winLabel());
   const defs = svg.append('defs');
   const pat = defs.append('pattern').attr('id', 'hatch').attr('patternUnits', 'userSpaceOnUse').attr('width', 6).attr('height', 6).attr('patternTransform', 'rotate(45)');
   pat.append('rect').attr('width', 6).attr('height', 6).attr('fill', 'var(--surface)');
@@ -1295,7 +1456,7 @@ function drawMap(container, legendEl, opts) {
 
   const unitCode = code => (maille === 'region' && byCode.has(code) ? byCode.get(code).region : code);
   const fillFor = code => { const u = units.get(unitCode(code)); const v = u ? val(u) : null; return v != null ? scale(v) : 'url(#hatch)'; };
-  const target = code => { const c = unitCode(code); return units.get(c) && units.get(c).maille === 'region' ? { kind: 'region', code: c } : { kind: 'dept', code: code }; };
+  const target = code => { const c = unitCode(code); return units.get(c) && units.get(c).maille === 'region' ? { kind: 'region', code: c, sec: opts.sec } : { kind: 'dept', code: code, sec: opts.sec }; };
   const drawFeatures = (sel, features, p) => {
     sel.selectAll('path').data(features).join('path')
       .attr('class', 'dep')
@@ -1340,7 +1501,7 @@ function drawMap(container, legendEl, opts) {
     const bounds = [d3.min(vals)].concat(qs, [d3.max(vals)]);
     const f0 = v => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(v * 100);
     const fp = v => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(v * 100);
-    let lg = '<span class="muted">' + carteLabel(carte) + (div ? ', en points, cinq classes centrées sur zéro :' : ', cinq classes sur quantiles ' + (maille === 'region' ? 'des régions' : 'des départements') + ' :') + '</span>';
+    let lg = '<span class="muted">' + titre + (div ? ', en points, cinq classes centrées sur zéro :' : ', cinq classes sur quantiles ' + (maille === 'region' ? 'des régions' : 'des départements') + ' :') + '</span>';
     if (vals.length && div) {
       const lab = ['baisse de plus de ' + fp(-qs[0]).replace('+', '') + ' pt', 'baisse de ' + fp(-qs[1]).replace('+', '') + ' à ' + fp(-qs[0]).replace('+', '') + ' pt', 'stable (± ' + fp(qs[2]).replace('+', '') + ' pt)', 'hausse de ' + fp(qs[2]).replace('+', '') + ' à ' + fp(qs[3]).replace('+', '') + ' pt', 'hausse de plus de ' + fp(qs[3]).replace('+', '') + ' pt'];
       for (let k = 0; k < 5; k++) lg += '<span><span class="sw" style="background:' + colors[k] + '"></span>' + lab[k] + '</span>';
@@ -1359,6 +1520,7 @@ function drawMap(container, legendEl, opts) {
     const c = unitCode(code), u = units.get(c);
     if (!u) return '<b>' + esc(code) + '</b>Territoire absent des données';
     const bloc = u.maille === 'region' ? regionAgg.get(c) : byCode.get(c);
+    if (opts.def) return '<b>' + esc(u.nom) + ' (' + esc(c) + ')</b>' + opts.def.tip(bloc) + '<span style="display:block;margin-top:6px;font-weight:600">Cliquer pour voir ses établissements</span>';
     const i = u.i, it = ind(bloc, state.prof, 'tous');
     const cv = carte !== 'lecture' ? val(u) : null;
     return '<b>' + esc(u.nom) + (u.maille === 'dept' ? ' (' + esc(c) + ')' : '') + '</b>' +
@@ -1378,7 +1540,7 @@ function drawMap(container, legendEl, opts) {
     const u = units.get(unitCode(code));
     if (!u) return code;
     const v = val(u);
-    return u.nom + ', ' + carteLabel(carte).toLowerCase() + ' ' + (v == null ? 'non disponible' : fmtV(v)) + '. Ouvrir la fiche.';
+    return u.nom + ', ' + titre.toLowerCase() + ' ' + (v == null ? 'non disponible' : fmtV(v)) + '. Ouvrir la fiche.';
   }
 }
 function row(l, v) { return '<div class="r"><span>' + l + '</span><span>' + v + '</span></div>'; }

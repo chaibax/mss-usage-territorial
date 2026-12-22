@@ -578,8 +578,23 @@ def main():
                                nb_etab=len(etabs)),
         etablissements=OrderedDict(fichiers=fichiers_etab, cles_e2_hors_e1=n_hors, cles_e2=n_cles_e2),
         controles=resultats)
-    index = OrderedDict((et['cle'], [et['nom'], et['dept']]) for et in etabs.values())
+    # Index léger : recherche nationale d'un établissement sans charger les fichiers régionaux
+    index = OrderedDict((et['cle'], [et['nom'], et['dept'], et['finess'], et['type_id'], et['region']]) for et in etabs.values())
     ecrire('etablissements/index.json', index)
+    # Vue établissement de l'accueil : dénombrements et phrase de lecture (E1, dernière fenêtre).
+    # Les regroupements REGROUPE-<dept> restent dans les totaux de boîtes, pas dans le nombre d'établissements.
+    seuil_lecture = cfg.get('seuil_inactives_phrase_lecture', 100)
+    inact_per = {cle: (et['e1'].get('PER') or [0] * len(K_E1))[ki['nb_inactives']] or 0 for cle, et in etabs.items()}
+    gros = [v for v in inact_per.values() if v >= seuil_lecture]
+    tot_inact = tot(E1, 'nb_inactives', fin_e1, type_bal='PER')
+    par_type, par_reg = defaultdict(int), defaultdict(int)
+    for et in etabs.values():
+        par_type[et['type_id']] += 1
+        par_reg[et['region']] += 1
+    meta['etablissements']['nb'] = len(etabs)
+    meta['etablissements']['nb_par_type'] = OrderedDict(sorted(par_type.items()))
+    meta['etablissements']['nb_par_region'] = OrderedDict((rc, par_reg.get(rc, 0)) for rc in REGIONS)
+    meta['etablissements']['lecture'] = OrderedDict(seuil=seuil_lecture, nb=len(gros), inactives=sum(gros), total_inactives=tot_inact)
     meta['definitions'] = DEFINITIONS
     meta['limites'] = LIMITES
     meta['regles_qualite'] = [
